@@ -1575,6 +1575,13 @@ body {
 .toast.toast-danger { border-left: 4px solid #ef4444; }
 
 /* BACKUP MODAL */
+.cloud-sync-box {
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+}
+
 .backup-dropzone {
   padding: 12px;
   border: 1px dashed var(--border-strong);

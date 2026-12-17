@@ -37,12 +37,13 @@
             <span>📄</span> Cerrar viaje / PDF
           </button>
           <div class="divider-v" aria-hidden="true"></div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnExportBackup" title="Descargar archivo .json con todos los datos del viaje">
+          <button type="button" class="btn btn-outline btn-sm" id="btnExportBackup" title="Guardar backup (sincroniza con GitHub si está vinculado, o descarga .json)">
             💾 Guardar backup
           </button>
-          <button type="button" class="btn btn-outline btn-sm" id="btnImportBackup" title="Cargar un archivo .json de respaldo desde este u otro dispositivo">
+          <button type="button" class="btn btn-outline btn-sm" id="btnImportBackup" title="Cargar backup desde GitHub o archivo .json">
             📂 Cargar backup
           </button>
+          <span id="cloudSyncBadge" class="status-pill status-active hidden" title="Base de datos vinculada a GitHub">☁️ GitHub</span>
           <div class="divider-v" aria-hidden="true"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="btnRestoreDemo" title="Volver a cargar los datos de ejemplo">
             ↺ Restaurar prueba
@@ -703,9 +704,30 @@
         <button type="button" class="btn-close" data-close-modal="backupModal" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body form-stack">
+        <div class="cloud-sync-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong>☁️ Base de datos en GitHub (Sincronizada)</strong>
+            <button type="button" class="btn btn-xs btn-danger-soft hidden" id="btnDisconnectCloud">🔌 Desvincular</button>
+          </div>
+          <div class="form-stack" style="gap:8px;">
+            <div class="form-group">
+              <label for="cloudGithubUrl">URL del archivo JSON en GitHub</label>
+              <input type="url" id="cloudGithubUrl" class="input" placeholder="https://github.com/HermanBoldt/App-Viajes/blob/main/viaje-db.json" />
+            </div>
+            <div class="form-group">
+              <label for="cloudGithubToken">Token personal de GitHub (necesario para guardar cambios)</label>
+              <input type="password" id="cloudGithubToken" class="input" placeholder="github_pat_... o ghp_..." />
+              <small class="help-text">Se guarda solo en este dispositivo. Si ya vinculaste esta URL, al pulsar <strong>💾 Guardar backup</strong> se actualizará directo en GitHub.</small>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="btn btn-sm btn-primary" id="btnLoadFromGithub">☁️ Cargar y vincular desde GitHub</button>
+            </div>
+          </div>
+        </div>
+
         <div class="backup-dropzone">
           <label for="backupFileInput" style="font-weight:700;display:block;margin-bottom:6px;">
-            1. Seleccioná el archivo de respaldo (.json)
+            O seleccioná un archivo de respaldo local (.json)
           </label>
           <input type="file" id="backupFileInput" class="input" accept=".json,application/json" />
         </div>
