@@ -1,0 +1,1058 @@
+{
+  "app": "ViajeControl",
+  "version": 2,
+  "exportedAt": "2026-12-17T17:30:12.753Z",
+  "data": {
+    "version": 2,
+    "tripName": "Europa Invierno 2027",
+    "startDate": "2026-12-23",
+    "endDate": "2027-01-29",
+    "budgetMode": "total",
+    "defaultDailyBudgetUsd": 210.53,
+    "includePendingInBalance": true,
+    "isClosed": false,
+    "closedAt": null,
+    "days": [
+      {
+        "date": "2026-12-23",
+        "dayNumber": 1,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-24",
+        "dayNumber": 2,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-25",
+        "dayNumber": 3,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-26",
+        "dayNumber": 4,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-27",
+        "dayNumber": 5,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-28",
+        "dayNumber": 6,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-29",
+        "dayNumber": 7,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-30",
+        "dayNumber": 8,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2026-12-31",
+        "dayNumber": 9,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-01",
+        "dayNumber": 10,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-02",
+        "dayNumber": 11,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-03",
+        "dayNumber": 12,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-04",
+        "dayNumber": 13,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-05",
+        "dayNumber": 14,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-06",
+        "dayNumber": 15,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-07",
+        "dayNumber": 16,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-08",
+        "dayNumber": 17,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-09",
+        "dayNumber": 18,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-10",
+        "dayNumber": 19,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-11",
+        "dayNumber": 20,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-12",
+        "dayNumber": 21,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-13",
+        "dayNumber": 22,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-14",
+        "dayNumber": 23,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-15",
+        "dayNumber": 24,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-16",
+        "dayNumber": 25,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-17",
+        "dayNumber": 26,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-18",
+        "dayNumber": 27,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-19",
+        "dayNumber": 28,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-20",
+        "dayNumber": 29,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-21",
+        "dayNumber": 30,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-22",
+        "dayNumber": 31,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-23",
+        "dayNumber": 32,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-24",
+        "dayNumber": 33,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-25",
+        "dayNumber": 34,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-26",
+        "dayNumber": 35,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-27",
+        "dayNumber": 36,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-28",
+        "dayNumber": 37,
+        "city": "",
+        "dailyBudgetUsd": 210.53,
+        "notes": ""
+      },
+      {
+        "date": "2027-01-29",
+        "dayNumber": 38,
+        "city": "",
+        "dailyBudgetUsd": 210.39,
+        "notes": ""
+      }
+    ],
+    "exchangeRates": [
+      {
+        "id": "rate-1",
+        "date": "2026-12-09",
+        "currency": "ARS",
+        "ratePerUsd": 1645
+      },
+      {
+        "id": "rate-2",
+        "date": "2026-12-09",
+        "currency": "GBP",
+        "ratePerUsd": 0.79
+      },
+      {
+        "id": "rate-3",
+        "date": "2026-12-09",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-4",
+        "date": "2026-12-10",
+        "currency": "GBP",
+        "ratePerUsd": 0.785
+      },
+      {
+        "id": "rate-5",
+        "date": "2026-12-11",
+        "currency": "GBP",
+        "ratePerUsd": 0.788
+      },
+      {
+        "id": "rate-6",
+        "date": "2026-12-12",
+        "currency": "GBP",
+        "ratePerUsd": 0.792
+      },
+      {
+        "id": "rate-7",
+        "date": "2026-12-13",
+        "currency": "EUR",
+        "ratePerUsd": 0.925
+      },
+      {
+        "id": "rate-8",
+        "date": "2026-12-14",
+        "currency": "EUR",
+        "ratePerUsd": 0.922
+      },
+      {
+        "id": "rate-9",
+        "date": "2026-12-15",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-10",
+        "date": "2026-12-18",
+        "currency": "ARS",
+        "ratePerUsd": 1195
+      },
+      {
+        "id": "rate-mxg7t8wz-6oc4",
+        "date": "2026-12-23",
+        "currency": "ARS",
+        "ratePerUsd": 1645
+      },
+      {
+        "id": "rate-mxhkvvfw-l1kc",
+        "date": "2026-12-24",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      }
+    ],
+    "categoryBudgets": {
+      "Vuelos": 2960,
+      "Traslados en tren": 815,
+      "Traslados en bus": 0,
+      "Hotel": 2775,
+      "Actividades": 0,
+      "Comidas": 1110,
+      "Extras": 340
+    },
+    "activities": [
+      {
+        "id": "act-mxg77xlg-oilw",
+        "date": "2026-12-27",
+        "time": "10:30",
+        "category": "Actividades",
+        "title": "Palacio Versalles",
+        "currency": "USD",
+        "amount": 56.83,
+        "exchangeRate": 1,
+        "amountUsd": 56.83,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg7azlv-fly9",
+        "date": "2026-12-26",
+        "time": "10:00",
+        "category": "Actividades",
+        "title": "Museo de Orsay",
+        "currency": "USD",
+        "amount": 36.37,
+        "exchangeRate": 1,
+        "amountUsd": 36.37,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg7m1y4-gse6",
+        "date": "2026-12-23",
+        "time": "15:00",
+        "category": "Hotel",
+        "title": "Ibis Buenos Aires",
+        "currency": "USD",
+        "amount": 25.71,
+        "exchangeRate": 1,
+        "amountUsd": 25.71,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg7mzck-3gy6",
+        "date": "2026-12-25",
+        "time": "15:00",
+        "category": "Hotel",
+        "title": "Ibis Paris",
+        "currency": "USD",
+        "amount": 276.65,
+        "exchangeRate": 1,
+        "amountUsd": 276.65,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg7nvmj-47z5",
+        "date": "2026-12-31",
+        "time": "15:00",
+        "category": "Hotel",
+        "title": "Ibis Munich",
+        "currency": "USD",
+        "amount": 171.69,
+        "exchangeRate": 1,
+        "amountUsd": 171.69,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "exp-mxg7en3n-o6jt",
+        "date": "2026-12-23",
+        "time": "05:00",
+        "category": "Traslados en bus",
+        "title": "Chevallier Rosario - Buenos Aires",
+        "currency": "ARS",
+        "amount": 88000,
+        "exchangeRate": 1645,
+        "amountUsd": 53.5,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "exp-mxg7g6vg-kb7a",
+        "date": "2026-12-09",
+        "time": "",
+        "category": "Actividades",
+        "title": "Seguro Viaje",
+        "currency": "ARS",
+        "amount": 290546,
+        "exchangeRate": 1645,
+        "amountUsd": 176.62,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "exp-mxg7jsjw-b4qw",
+        "date": "2026-12-09",
+        "time": "",
+        "category": "Hotel",
+        "title": "Ibis Frankfurt",
+        "currency": "USD",
+        "amount": 141.35,
+        "exchangeRate": 1,
+        "amountUsd": 141.35,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8ecvx-ha78",
+        "date": "2026-12-29",
+        "time": "09:06",
+        "category": "Traslados en tren",
+        "title": "Paris - Frankfurt",
+        "currency": "USD",
+        "amount": 176,
+        "exchangeRate": 1,
+        "amountUsd": 176,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8gt0m-8mey",
+        "date": "2026-12-24",
+        "time": "22:40",
+        "category": "Vuelos",
+        "title": "Air France",
+        "currency": "USD",
+        "amount": 959.28,
+        "exchangeRate": 1,
+        "amountUsd": 959.28,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8k67p-rmyu",
+        "date": "2026-12-31",
+        "time": "06:50",
+        "category": "Traslados en tren",
+        "title": "Frankfurt - Munich",
+        "currency": "USD",
+        "amount": 33.27,
+        "exchangeRate": 1,
+        "amountUsd": 33.27,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8lmgk-4u17",
+        "date": "2027-01-03",
+        "time": "06:52",
+        "category": "Traslados en tren",
+        "title": "Múnich - Tirano",
+        "currency": "USD",
+        "amount": 145.88,
+        "exchangeRate": 1,
+        "amountUsd": 145.88,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8o7jr-64yy",
+        "date": "2027-01-24",
+        "time": "15:00",
+        "category": "Hotel",
+        "title": "Ibis Móstoles",
+        "currency": "USD",
+        "amount": 241.65,
+        "exchangeRate": 1,
+        "amountUsd": 241.65,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxg8qzsc-4m6y",
+        "date": "2027-01-28",
+        "time": "10:25",
+        "category": "Vuelos",
+        "title": "Word2fly",
+        "currency": "USD",
+        "amount": 1479.6,
+        "exchangeRate": 1,
+        "amountUsd": 1479.6,
+        "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhguu5s-lq90",
+        "date": "2026-12-23",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgvvbr-lvu1",
+        "date": "2026-12-24",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgw3w7-3cu3",
+        "date": "2026-12-25",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgwc6e-1rt3",
+        "date": "2026-12-26",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgwj3a-ress",
+        "date": "2026-12-27",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgwp1q-r2kt",
+        "date": "2026-12-28",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgwvaf-aso0",
+        "date": "2026-12-29",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgx206-nbbn",
+        "date": "2026-12-30",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgx6mu-9iwa",
+        "date": "2026-12-31",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgxdf2-kqsf",
+        "date": "2027-01-01",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgxkvz-sulv",
+        "date": "2027-01-02",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgxq66-dgh0",
+        "date": "2027-01-03",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgxvp2-gt60",
+        "date": "2027-01-04",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhgy1ie-626e",
+        "date": "2027-01-05",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgy8ae-dydk",
+        "date": "2027-01-06",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgyd86-vrx8",
+        "date": "2027-01-07",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgyhwu-lxr6",
+        "date": "2027-01-08",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgyna6-nt9w",
+        "date": "2027-01-09",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgysz2-jx7j",
+        "date": "2027-01-10",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgyy3y-dttt",
+        "date": "2027-01-11",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgz3la-e1rv",
+        "date": "2027-01-12",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgz98u-fxic",
+        "date": "2027-01-13",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgzdsu-6crv",
+        "date": "2027-01-14",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgzity-srzw",
+        "date": "2027-01-15",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgznun-jvqc",
+        "date": "2027-01-16",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgzswe-tctd",
+        "date": "2027-01-17",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhgzxna-9tlk",
+        "date": "2027-01-18",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhh02rq-xx81",
+        "date": "2027-01-19",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhh08om-u7in",
+        "date": "2027-01-20",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhh0dnq-wj7u",
+        "date": "2027-01-21",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhh0idy-ivn2",
+        "date": "2027-01-22",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": "Tarifa reemplazada: antes USD 25,00"
+      },
+      {
+        "id": "act-mxhh0nny-g345",
+        "date": "2027-01-23",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhh0syu-y94t",
+        "date": "2027-01-25",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhh0y26-zt4z",
+        "date": "2027-01-26",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhh15ge-4b7m",
+        "date": "2027-01-27",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhh1bee-q57q",
+        "date": "2027-01-28",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxhh1ixa-7nq4",
+        "date": "2027-01-29",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxorw8zc-6114",
+        "date": "2027-01-24",
+        "time": "",
+        "category": "Comidas",
+        "title": "Comidas",
+        "currency": "USD",
+        "amount": 25,
+        "exchangeRate": 1,
+        "amountUsd": 25,
+        "status": "a_pagar",
+        "notes": ""
+      },
+      {
+        "id": "act-mxosndge-ow23",
+        "date": "2026-12-25",
+        "time": "",
+        "category": "Actividades",
+        "title": "HolaFly",
+        "currency": "USD",
+        "amount": 80.28,
+        "exchangeRate": 1,
+        "amountUsd": 80.28,
+        "status": "confirmado",
+        "notes": ""
+      }
+    ]
+  }
+}
