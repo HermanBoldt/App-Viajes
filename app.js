@@ -1,0 +1,2445 @@
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'viaje_control_state_v1';
+  const {
+    CATEGORIES,
+    CURRENCIES,
+    round2,
+    parseIsoDate,
+    toIsoDate,
+    addDaysIso,
+    buildDaysRange,
+    createSampleTripData,
+    createEmptyTripData
+  } = window.ViajeSeed;
+
+  const WEEKDAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+  let state = loadState();
+  let currentTab = 'resumen';
+  let currentCalView = 'week';
+  let currentDayIndex = 0;
+  let currentWeekIndex = 0;
+  let currentMonthIso = state.startDate ? state.startDate.slice(0, 7) : toIsoDate(new Date()).slice(0, 7);
+  let pendingConfirmAction = null;
+  let pendingBackupState = null;
+
+  // ---------- PERSISTENCIA Y MIGRACIÓN ----------
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.days)) {
+          const normalized = normalizeState(parsed);
+          saveState(normalized);
+          return normalized;
+        }
+      }
+    } catch (e) {
+      console.warn('No se pudo leer localStorage, se cargan datos de ejemplo:', e);
+    }
+    const sample = createSampleTripData();
+    saveState(sample);
+    return sample;
+  }
+
+  function normalizeState(s) {
+    const rawActivities = Array.isArray(s.activities) ? s.activities : [];
+    const rawExpenses = Array.isArray(s.expenses) ? s.expenses : [];
+
+    // Migrar datos heredados v1 (expenses + activities) hacia modelo unificado de activities
+    const expById = {};
+    rawExpenses.forEach((e) => {
+      expById[e.id] = e;
+    });
+
+    const consumedExpenseIds = new Set();
+    const unified = rawActivities.map((a) => {
+      let status = a.status;
+      let amount = a.amount != null ? Number(a.amount) : Number(a.estimatedAmount || 0);
+      let currency = a.currency || 'USD';
+      let exchangeRate = currency === 'USD' ? 1 : Number(a.exchangeRate || 1);
+      let amountUsd = a.amountUsd != null ? Number(a.amountUsd) : Number(a.estimatedUsd || 0);
+      let date = a.date;
+      let notes = a.notes || '';
+
+      if (status === 'realizado') {
+        const linked = a.linkedExpenseId ? expById[a.linkedExpenseId] : null;
+        if (linked) {
+          consumedExpenseIds.add(linked.id);
+          status = linked.status === 'a_pagar' ? 'a_pagar' : 'confirmado';
+          amount = Number(linked.originalAmount != null ? linked.originalAmount : amount);
+          currency = linked.currency || currency;
+          exchangeRate = currency === 'USD' ? 1 : Number(linked.exchangeRate || exchangeRate);
+          amountUsd = Number(linked.amountUsd != null ? linked.amountUsd : amountUsd);
+          date = linked.date || date;
+          notes = linked.notes || notes;
+        } else {
+          status = 'confirmado';
+        }
+      }
+
+      if (status !== 'confirmado' && status !== 'a_pagar') {
+        status = 'estimado';
+      }
+
+      return {
+        id: a.id || uid('act'),
+        date,
+        time: a.time || '',
+        category: a.category || 'Actividades',
+        title: a.title || 'Actividad',
+        currency,
+        amount,
+        exchangeRate,
+        amountUsd: round2(amountUsd),
+        status,
+        notes
+      };
+    });
+
+    rawExpenses.forEach((e) => {
+      if (consumedExpenseIds.has(e.id)) return;
+      if (e.activityId && unified.some((u) => u.id === e.activityId)) return;
+      const cur = e.currency || 'USD';
+      const orig = Number(e.originalAmount != null ? e.originalAmount : e.amount || 0);
+      const rate = cur === 'USD' ? 1 : Number(e.exchangeRate || 1);
+      unified.push({
+        id: e.id || uid('act'),
+        date: e.date,
+        time: e.time || '',
+        category: e.category || 'Actividades',
+        title: e.title || 'Reserva',
+        currency: cur,
+        amount: orig,
+        exchangeRate: rate,
+        amountUsd: round2(e.amountUsd != null ? e.amountUsd : cur === 'USD' ? orig : orig / rate),
+        status: e.status === 'a_pagar' ? 'a_pagar' : 'confirmado',
+        notes: e.notes || ''
+      });
+    });
+
+    const categoryBudgets = {};
+    CATEGORIES.forEach((c) => {
+      categoryBudgets[c.id] = round2(Number((s.categoryBudgets && s.categoryBudgets[c.id]) || 0));
+    });
+
+    return {
+      version: 2,
+      tripName: s.tripName || 'Mi Viaje',
+      startDate: s.startDate || toIsoDate(new Date()),
+      endDate: s.endDate || toIsoDate(new Date()),
+      budgetMode: s.budgetMode === 'total' ? 'total' : 'daily',
+      defaultDailyBudgetUsd: Number(s.defaultDailyBudgetUsd || 150),
+      includePendingInBalance: s.includePendingInBalance !== false,
+      isClosed: Boolean(s.isClosed),
+      closedAt: s.closedAt || null,
+      days: Array.isArray(s.days) ? s.days : [],
+      exchangeRates: Array.isArray(s.exchangeRates) ? s.exchangeRates : [],
+      categoryBudgets,
+      activities: unified
+    };
+  }
+
+  function saveState(nextState) {
+    const target = nextState || state;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(target));
+    } catch (e) {
+      console.error('Error guardando en localStorage:', e);
+    }
+  }
+
+  function uid(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  // ---------- FORMATOS Y FECHAS ----------
+  function fmtNum(val, decimals) {
+    const d = typeof decimals === 'number' ? decimals : 2;
+    return Number(val || 0).toLocaleString('es-AR', {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d
+    });
+  }
+
+  function fmtUsd(val) {
+    const n = Number(val || 0);
+    const sign = n < 0 ? '-' : '';
+    return `${sign}USD ${fmtNum(Math.abs(n), 2)}`;
+  }
+
+  function fmtSignedUsd(val) {
+    const n = Number(val || 0);
+    const sign = n > 0 ? '+' : n < 0 ? '-' : '';
+    return `${sign}USD ${fmtNum(Math.abs(n), 2)}`;
+  }
+
+  function fmtOrig(amount, currency) {
+    const decimals = currency === 'ARS' ? 0 : 2;
+    return `${currency} ${fmtNum(amount, decimals)}`;
+  }
+
+  function fmtDateShort(iso) {
+    if (!iso) return '—';
+    const dt = parseIsoDate(iso);
+    return `${WEEKDAYS_ES[dt.getDay()]} ${dt.getDate()} ${MONTHS_ES[dt.getMonth()]}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getCategoryObj(catId) {
+    return CATEGORIES.find((c) => c.id === catId) || CATEGORIES[4];
+  }
+
+  function statusLabel(status) {
+    if (status === 'confirmado') return '✓ Confirmado';
+    if (status === 'a_pagar') return '⏳ A pagar';
+    return '📌 Estimado';
+  }
+
+  function statusBadgeClass(status) {
+    if (status === 'confirmado') return 'badge-confirmed';
+    if (status === 'a_pagar') return 'badge-pending';
+    return 'badge-estimated';
+  }
+
+  // ---------- COTIZACIONES ----------
+  function lookupRate(date, currency) {
+    if (currency === 'USD') {
+      return { rate: 1, exact: true, sourceDate: date };
+    }
+    const exact = state.exchangeRates.find((r) => r.date === date && r.currency === currency);
+    if (exact) {
+      return { rate: Number(exact.ratePerUsd), exact: true, sourceDate: exact.date };
+    }
+    const candidates = state.exchangeRates
+      .filter((r) => r.currency === currency)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (candidates.length === 0) {
+      const defaults = { ARS: 1180, EUR: 0.92, GBP: 0.79 };
+      return { rate: defaults[currency] || 1, exact: false, sourceDate: null };
+    }
+    const prior = candidates.filter((r) => r.date <= date);
+    const chosen = prior.length ? prior[prior.length - 1] : candidates[candidates.length - 1];
+    return { rate: Number(chosen.ratePerUsd), exact: false, sourceDate: chosen.date };
+  }
+
+  function upsertRate(date, currency, ratePerUsd) {
+    if (currency === 'USD') return;
+    const rate = Number(ratePerUsd);
+    if (!(rate > 0)) return;
+    const existing = state.exchangeRates.find((r) => r.date === date && r.currency === currency);
+    if (existing) {
+      existing.ratePerUsd = rate;
+    } else {
+      state.exchangeRates.push({
+        id: uid('rate'),
+        date,
+        currency,
+        ratePerUsd: rate
+      });
+    }
+  }
+
+  function convertToUsd(amount, currency, ratePerUsd) {
+    const num = Number(amount || 0);
+    if (currency === 'USD') return round2(num);
+    const r = Number(ratePerUsd || 0);
+    if (!(r > 0)) return 0;
+    return round2(num / r);
+  }
+
+  // ---------- CÁLCULOS EN TIEMPO REAL ----------
+  function computeMetrics() {
+    const totalBudget = round2(state.days.reduce((acc, d) => acc + Number(d.dailyBudgetUsd || 0), 0));
+    const avgDailyBudget = state.days.length ? round2(totalBudget / state.days.length) : 0;
+
+    let totalConfirmed = 0;
+    let totalPending = 0;
+    let totalEstimatedActivities = 0;
+    let estimatedCount = 0;
+
+    const categoryMap = {};
+    CATEGORIES.forEach((c) => {
+      categoryMap[c.id] = {
+        category: c.id,
+        icon: c.icon,
+        color: c.color,
+        confirmed: 0,
+        pending: 0,
+        total: 0,
+        count: 0
+      };
+    });
+
+    const currencyMap = {};
+    CURRENCIES.forEach((cur) => {
+      currencyMap[cur.code] = { code: cur.code, originalTotal: 0, usdTotal: 0, count: 0 };
+    });
+
+    const dayActivitiesMap = {};
+    state.activities.forEach((act) => {
+      if (!dayActivitiesMap[act.date]) dayActivitiesMap[act.date] = [];
+      dayActivitiesMap[act.date].push(act);
+
+      const usd = Number(act.amountUsd || 0);
+      if (act.status === 'estimado') {
+        totalEstimatedActivities += usd;
+        estimatedCount += 1;
+        return;
+      }
+
+      const isConf = act.status === 'confirmado';
+      if (isConf) totalConfirmed += usd;
+      else totalPending += usd;
+
+      if (categoryMap[act.category]) {
+        if (isConf) categoryMap[act.category].confirmed += usd;
+        else categoryMap[act.category].pending += usd;
+        categoryMap[act.category].total += usd;
+        categoryMap[act.category].count += 1;
+      }
+
+      if (currencyMap[act.currency]) {
+        currencyMap[act.currency].originalTotal += Number(act.amount || 0);
+        currencyMap[act.currency].usdTotal += usd;
+        currencyMap[act.currency].count += 1;
+      }
+    });
+
+    totalConfirmed = round2(totalConfirmed);
+    totalPending = round2(totalPending);
+    totalEstimatedActivities = round2(totalEstimatedActivities);
+    const totalCommitted = round2(totalConfirmed + totalPending);
+    const totalCounted = state.includePendingInBalance ? totalCommitted : totalConfirmed;
+    const remainingTrip = round2(totalBudget - totalCounted);
+
+    let runningBalanceUsd = 0;
+    const daySummaries = state.days.map((day) => {
+      const acts = dayActivitiesMap[day.date] || [];
+
+      const confirmedUsd = round2(
+        acts.filter((a) => a.status === 'confirmado').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
+      );
+      const pendingUsd = round2(
+        acts.filter((a) => a.status === 'a_pagar').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
+      );
+      const estimatedDayUsd = round2(
+        acts.filter((a) => a.status === 'estimado').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
+      );
+
+      const committedUsd = round2(confirmedUsd + pendingUsd);
+      const countedUsd = state.includePendingInBalance ? committedUsd : confirmedUsd;
+      const budget = round2(day.dailyBudgetUsd || 0);
+      const balanceUsd = round2(budget - countedUsd);
+      runningBalanceUsd = round2(runningBalanceUsd + balanceUsd);
+
+      return {
+        ...day,
+        dailyBudgetUsd: budget,
+        confirmedUsd,
+        pendingUsd,
+        committedUsd,
+        countedUsd,
+        balanceUsd,
+        runningBalanceUsd,
+        estimatedDayUsd,
+        activities: acts
+      };
+    });
+
+    const categoryTotals = CATEGORIES.map((c) => {
+      const item = categoryMap[c.id];
+      const baseTotal = totalCommitted > 0 ? totalCommitted : 1;
+      const confirmed = round2(item.confirmed);
+      const pending = round2(item.pending);
+      const total = round2(item.total);
+      const counted = state.includePendingInBalance ? total : confirmed;
+      const budget = round2((state.categoryBudgets && state.categoryBudgets[c.id]) || 0);
+      const balance = round2(budget - counted);
+      return {
+        ...item,
+        confirmed,
+        pending,
+        total,
+        counted,
+        budget,
+        balance,
+        percent: totalCommitted > 0 ? round2((item.total / baseTotal) * 100) : 0
+      };
+    });
+
+    const activeDays = daySummaries.filter((d) => d.countedUsd > 0);
+    const unspentDays = daySummaries.filter((d) => d.countedUsd === 0);
+    const accumulatedOnActive = round2(activeDays.reduce((s, d) => s + d.balanceUsd, 0));
+
+    let advisor = null;
+    if (state.days.length > 0) {
+      if (unspentDays.length > 0 && activeDays.length > 0) {
+        const unspentCurrentAvg = round2(
+          unspentDays.reduce((s, d) => s + d.dailyBudgetUsd, 0) / unspentDays.length
+        );
+        const suggestedPerUnspentDay = round2(remainingTrip / unspentDays.length);
+        const diffPerDay = round2(suggestedPerUnspentDay - unspentCurrentAvg);
+        advisor = {
+          hasUnspent: true,
+          activeCount: activeDays.length,
+          unspentCount: unspentDays.length,
+          accumulatedOnActive,
+          unspentCurrentAvg,
+          suggestedPerUnspentDay,
+          diffPerDay
+        };
+      } else if (activeDays.length > 0) {
+        advisor = {
+          hasUnspent: false,
+          activeCount: activeDays.length,
+          unspentCount: 0,
+          accumulatedOnActive,
+          remainingTrip
+        };
+      }
+    }
+
+    return {
+      totalBudget,
+      avgDailyBudget,
+      totalConfirmed,
+      totalPending,
+      totalCommitted,
+      totalCounted,
+      remainingTrip,
+      totalEstimatedActivities,
+      estimatedCount,
+      categoryTotals,
+      currencyTotals: Object.values(currencyMap),
+      daySummaries,
+      advisor
+    };
+  }
+
+  // ---------- RENDERIZADO GLOBAL ----------
+  function renderAll() {
+    const metrics = computeMetrics();
+    renderHeaderAndKpis(metrics);
+    renderResumenTab(metrics);
+    renderWeeklyCalendarTab(metrics);
+    renderActivitiesTab();
+    renderRatesTab();
+    renderConfigTab();
+    renderClosurePreview(metrics);
+  }
+
+  function renderHeaderAndKpis(m) {
+    document.getElementById('headerTripTitle').textContent = state.tripName;
+    document.getElementById('headerTripSubtitle').textContent = `${state.startDate} al ${state.endDate} · ${state.days.length} días · Moneda base USD`;
+
+    const statusBadge = document.getElementById('tripStatusBadge');
+    if (state.isClosed) {
+      statusBadge.textContent = 'Viaje cerrado';
+      statusBadge.className = 'status-pill status-closed';
+    } else {
+      statusBadge.textContent = 'En curso';
+      statusBadge.className = 'status-pill status-active';
+    }
+
+    document.getElementById('kpiTotalBudget').textContent = fmtUsd(m.totalBudget);
+    document.getElementById('kpiBudgetMeta').textContent = `${state.days.length} días · Promedio ${fmtUsd(m.avgDailyBudget)}/día`;
+
+    const togglePending = document.getElementById('toggleIncludePending');
+    togglePending.checked = state.includePendingInBalance;
+
+    document.getElementById('kpiSpentTitle').textContent = state.includePendingInBalance
+      ? 'Gastado / Comprometido'
+      : 'Gastado Confirmado';
+    document.getElementById('kpiTotalSpent').textContent = fmtUsd(m.totalCounted);
+    document.getElementById('kpiConfirmedMeta').textContent = `Confirmado: ${fmtUsd(m.totalConfirmed)}`;
+    document.getElementById('kpiPendingMeta').textContent = `A pagar: ${fmtUsd(m.totalPending)}`;
+
+    const balCard = document.getElementById('kpiBalanceCard');
+    balCard.classList.remove('is-positive', 'is-negative');
+    balCard.classList.add(m.remainingTrip >= 0 ? 'is-positive' : 'is-negative');
+
+    document.getElementById('kpiRemainingTrip').textContent = fmtSignedUsd(m.remainingTrip);
+    const activeBalance = m.advisor ? m.advisor.accumulatedOnActive : m.remainingTrip;
+    const statusText = activeBalance >= 0 ? 'Ahorro acumulado (a favor)' : 'Desvío acumulado (en contra)';
+    document.getElementById('kpiAccumulatedSavings').textContent = `${statusText}: ${fmtSignedUsd(activeBalance)}`;
+
+    document.getElementById('kpiEstimatedActivities').textContent = fmtUsd(m.totalEstimatedActivities);
+    document.getElementById('kpiEstimatedMeta').textContent = `${m.estimatedCount} actividad(es) estimada(s) · No descontadas`;
+
+    const banner = document.getElementById('budgetAdvisorBanner');
+    const btnRebalance = document.getElementById('btnRebalanceDays');
+    banner.classList.remove('hidden', 'advisor-good', 'advisor-warn', 'advisor-bad');
+
+    if (!m.advisor) {
+      banner.classList.add('hidden');
+    } else if (m.advisor.hasUnspent) {
+      const a = m.advisor;
+      btnRebalance.classList.remove('hidden');
+      if (a.suggestedPerUnspentDay < 0) {
+        banner.classList.add('advisor-bad');
+        document.getElementById('advisorIcon').textContent = '⚠️';
+        document.getElementById('advisorTitle').textContent = 'Presupuesto total excedido';
+        document.getElementById('advisorText').textContent =
+          `Llevás ${fmtSignedUsd(a.accumulatedOnActive)} en los ${a.activeCount} días con gastos y ya superaste el presupuesto total en ${fmtUsd(Math.abs(m.remainingTrip))}. Conviene ampliar el presupuesto total o ajustar reservas "A pagar".`;
+      } else if (a.diffPerDay < -5) {
+        banner.classList.add('advisor-warn');
+        document.getElementById('advisorIcon').textContent = '📉';
+        document.getElementById('advisorTitle').textContent = 'Recomendación: ajustar días siguientes';
+        document.getElementById('advisorText').textContent =
+          `En los ${a.activeCount} días con gastos acumulás ${fmtSignedUsd(a.accumulatedOnActive)}. Para los ${a.unspentCount} días restantes sin gastos, te quedan ${fmtUsd(a.suggestedPerUnspentDay)}/día (vs ${fmtUsd(a.unspentCurrentAvg)}/día asignados).`;
+      } else if (a.diffPerDay > 5) {
+        banner.classList.add('advisor-good');
+        document.getElementById('advisorIcon').textContent = '✨';
+        document.getElementById('advisorTitle').textContent = '¡Vas con saldo a favor!';
+        document.getElementById('advisorText').textContent =
+          `Ahorraste ${fmtSignedUsd(a.accumulatedOnActive)} en días activos. Podés ampliar los ${a.unspentCount} días restantes a ${fmtUsd(a.suggestedPerUnspentDay)}/día (actual: ${fmtUsd(a.unspentCurrentAvg)}/día).`;
+      } else {
+        banner.classList.add('advisor-good');
+        document.getElementById('advisorIcon').textContent = '✅';
+        document.getElementById('advisorTitle').textContent = 'Presupuesto equilibrado';
+        document.getElementById('advisorText').textContent =
+          `Tu saldo restante para los ${a.unspentCount} días sin gastos es de ${fmtUsd(a.suggestedPerUnspentDay)}/día (muy alineado con tus ${fmtUsd(a.unspentCurrentAvg)}/día previstos).`;
+      }
+    } else {
+      btnRebalance.classList.add('hidden');
+      banner.classList.add(m.remainingTrip >= 0 ? 'advisor-good' : 'advisor-bad');
+      document.getElementById('advisorIcon').textContent = m.remainingTrip >= 0 ? '🏁' : '⚠️';
+      document.getElementById('advisorTitle').textContent =
+        m.remainingTrip >= 0 ? 'Balance general a favor' : 'Balance general excedido';
+      document.getElementById('advisorText').textContent =
+        `Todos los días tienen movimientos. Saldo acumulado del viaje: ${fmtSignedUsd(m.remainingTrip)}.`;
+    }
+  }
+
+  // ---------- TAB 1: RESUMEN Y DÍAS ----------
+  function renderResumenTab(m) {
+    const catContainer = document.getElementById('categoryBreakdownList');
+    catContainer.innerHTML = m.categoryTotals
+      .map((cat) => {
+        const hasBudget = cat.budget > 0;
+        const isFavor = cat.balance >= 0;
+        const confW = hasBudget
+          ? Math.min(100, (cat.confirmed / cat.budget) * 100)
+          : (m.totalCommitted > 0 ? (cat.confirmed / m.totalCommitted) * 100 : 0);
+        const pendW = hasBudget
+          ? Math.min(Math.max(0, 100 - confW), (cat.pending / cat.budget) * 100)
+          : (m.totalCommitted > 0 ? (cat.pending / m.totalCommitted) * 100 : 0);
+        const diffBadge = hasBudget
+          ? `<span class="badge-inline ${isFavor ? 'badge-confirmed' : 'badge-pending'}" style="${!isFavor ? 'background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);' : ''}">
+              ${isFavor ? 'Ahorro' : 'Excedido'} ${fmtSignedUsd(cat.balance)}
+            </span>`
+          : `<span class="help-text">Sin presupuesto asignado</span>`;
+        return `
+          <div class="category-row">
+            <div class="category-row-top">
+              <div class="category-name-wrap">
+                <span class="category-dot" style="background:${cat.color}"></span>
+                <span>${cat.icon} ${escapeHtml(cat.category)}</span>
+              </div>
+              <div class="category-amounts">
+                <strong class="num">${fmtUsd(cat.total)}</strong>
+                ${hasBudget ? `<span class="text-muted num">/ ${fmtUsd(cat.budget)}</span>` : `<span class="text-muted num">(${cat.percent.toFixed(1)}%)</span>`}
+              </div>
+            </div>
+            <div class="category-bar-track">
+              <div class="category-bar-confirmed" style="width:${confW.toFixed(2)}%"></div>
+              <div class="category-bar-pending" style="width:${pendW.toFixed(2)}%"></div>
+            </div>
+            <div class="category-row-sub">
+              <span>Conf: <strong class="text-success">${fmtUsd(cat.confirmed)}</strong> · A pagar: <strong class="text-warning">${fmtUsd(cat.pending)}</strong></span>
+              ${diffBadge}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const confPct = m.totalCommitted > 0 ? (m.totalConfirmed / m.totalCommitted) * 100 : 0;
+    const pendPct = m.totalCommitted > 0 ? (m.totalPending / m.totalCommitted) * 100 : 0;
+    document.getElementById('statusSummaryBox').innerHTML = `
+      <div class="status-meter" title="Confirmado vs A pagar">
+        <div class="category-bar-confirmed" style="width:${confPct.toFixed(2)}%"></div>
+        <div class="category-bar-pending" style="width:${pendPct.toFixed(2)}%"></div>
+      </div>
+      <div class="status-grid">
+        <div class="status-tile confirmed">
+          <div class="status-tile-label text-success">Confirmado (Pagado)</div>
+          <div class="status-tile-val num">${fmtUsd(m.totalConfirmed)}</div>
+          <div class="status-tile-sub">${confPct.toFixed(1)}% del comprometido</div>
+        </div>
+        <div class="status-tile pending">
+          <div class="status-tile-label text-warning">A pagar (Reserva)</div>
+          <div class="status-tile-val num">${fmtUsd(m.totalPending)}</div>
+          <div class="status-tile-sub">${pendPct.toFixed(1)}% del comprometido</div>
+        </div>
+      </div>
+      <div class="help-text">
+        Confirmá el pago de tus reservas o actividades desde el <strong>Calendario Semanal</strong> o <strong>Actividades y Reservas</strong> (pudiendo ajustar monto o cotización).
+      </div>
+    `;
+
+    document.getElementById('currencySummaryBox').innerHTML = m.currencyTotals
+      .map(
+        (cur) => `
+        <div class="currency-tile">
+          <div class="currency-tile-code">${cur.code} (${cur.count} reg.)</div>
+          <div class="currency-tile-orig num">${fmtOrig(cur.originalTotal, cur.code)}</div>
+          <div class="currency-tile-usd num">Equiv: <strong>${fmtUsd(cur.usdTotal)}</strong></div>
+        </div>
+      `
+      )
+      .join('');
+
+    const dayFilter = document.getElementById('resumenDayFilter').value;
+    let daysToShow = m.daySummaries;
+    if (dayFilter === 'with-activity') {
+      daysToShow = daysToShow.filter((d) => d.activities.length > 0);
+    } else if (dayFilter === 'over') {
+      daysToShow = daysToShow.filter((d) => d.balanceUsd < 0);
+    } else if (dayFilter === 'under') {
+      daysToShow = daysToShow.filter((d) => d.balanceUsd >= 0);
+    }
+
+    const dailyGrid = document.getElementById('dailySummaryCards');
+    if (daysToShow.length === 0) {
+      dailyGrid.innerHTML = `<p class="text-muted">No hay días que coincidan con el filtro seleccionado.</p>`;
+      return;
+    }
+
+    dailyGrid.innerHTML = daysToShow
+      .map((d) => {
+        const isFavor = d.balanceUsd >= 0;
+        const pctUsed = d.dailyBudgetUsd > 0 ? Math.min(100, (d.countedUsd / d.dailyBudgetUsd) * 100) : (d.countedUsd > 0 ? 100 : 0);
+        const barColor = isFavor ? '#059669' : '#dc2626';
+        return `
+          <article class="day-summary-card ${isFavor ? 'day-under' : 'day-over'}">
+            <div class="day-card-head">
+              <div>
+                <span class="day-badge">Día ${d.dayNumber} · ${fmtDateShort(d.date)}</span>
+                <div class="day-title">${escapeHtml(d.city || 'Sin destino asignado')}</div>
+                ${d.notes ? `<div class="day-city">${escapeHtml(d.notes)}</div>` : ''}
+              </div>
+              <span class="balance-pill ${isFavor ? 'balance-favor' : 'balance-contra'} num">
+                ${isFavor ? 'A favor' : 'En contra'} ${fmtSignedUsd(d.balanceUsd)}
+              </span>
+            </div>
+
+            <div class="day-metrics">
+              <div>
+                <div class="day-metric-label">Presupuesto</div>
+                <div class="day-metric-val num">${fmtUsd(d.dailyBudgetUsd)}</div>
+              </div>
+              <div>
+                <div class="day-metric-label">Gastado</div>
+                <div class="day-metric-val num">${fmtUsd(d.countedUsd)}</div>
+              </div>
+              <div>
+                <div class="day-metric-label">Acumulado</div>
+                <div class="day-metric-val num ${d.runningBalanceUsd >= 0 ? 'text-success' : 'text-danger'}">
+                  ${fmtSignedUsd(d.runningBalanceUsd)}
+                </div>
+              </div>
+            </div>
+
+            <div class="day-progress-track">
+              <div class="day-progress-fill" style="width:${pctUsed.toFixed(1)}%; background:${barColor}"></div>
+            </div>
+
+            <div class="day-card-footer">
+              <span>
+                Conf: <strong>${fmtUsd(d.confirmedUsd)}</strong> · A pagar: <strong>${fmtUsd(d.pendingUsd)}</strong>
+                ${d.estimatedDayUsd > 0 ? `<br/>Estimado: ${fmtUsd(d.estimatedDayUsd)}` : ''}
+              </span>
+              <div class="row-actions">
+                <button type="button" class="btn btn-xs btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
+                <button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  // ---------- TAB 2: CALENDARIO (DIARIA / SEMANAL / MENSUAL) ----------
+  function renderWeeklyCalendarTab(m) {
+    document.querySelectorAll('[data-cal-view]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.calView === currentCalView);
+    });
+
+    if (currentCalView === 'day') {
+      renderDailyCalendarView(m);
+      return;
+    }
+    if (currentCalView === 'month') {
+      renderMonthlyCalendarView(m);
+      return;
+    }
+
+    const gridEl = document.getElementById('weeklyCalendarGrid');
+    gridEl.className = 'weekly-grid';
+
+    const totalDays = state.days.length;
+    const totalWeeks = Math.max(1, Math.ceil(totalDays / 7));
+    if (currentWeekIndex >= totalWeeks) currentWeekIndex = totalWeeks - 1;
+    if (currentWeekIndex < 0) currentWeekIndex = 0;
+
+    const weekStartIso = addDaysIso(state.startDate, currentWeekIndex * 7);
+    const weekEndIso = addDaysIso(weekStartIso, 6);
+
+    document.getElementById('weekRangeLabel').textContent =
+      `Semana ${currentWeekIndex + 1} de ${totalWeeks} · ${fmtDateShort(weekStartIso)} al ${fmtDateShort(weekEndIso)}`;
+    document.getElementById('btnPrevWeek').disabled = currentWeekIndex === 0;
+    document.getElementById('btnNextWeek').disabled = currentWeekIndex >= totalWeeks - 1;
+
+    const dayMap = {};
+    m.daySummaries.forEach((d) => {
+      dayMap[d.date] = d;
+    });
+
+    let weekBudget = 0;
+    let weekSpent = 0;
+    let weekEstimated = 0;
+
+    const colsHtml = [];
+    for (let i = 0; i < 7; i++) {
+      const dateIso = addDaysIso(weekStartIso, i);
+      const dayInfo = dayMap[dateIso];
+      if (!dayInfo) {
+        colsHtml.push(`
+          <div class="cal-day-col is-outside-trip">
+            <div class="cal-day-header">
+              <div class="cal-day-top">
+                <span class="cal-weekday">${WEEKDAYS_ES[parseIsoDate(dateIso).getDay()]}</span>
+                <span class="cal-date">${dateIso.slice(5)}</span>
+              </div>
+              <div class="cal-city">Fuera del rango del viaje</div>
+            </div>
+            <div class="cal-day-body"></div>
+          </div>
+        `);
+        continue;
+      }
+
+      weekBudget += dayInfo.dailyBudgetUsd;
+      weekSpent += dayInfo.countedUsd;
+      weekEstimated += dayInfo.estimatedDayUsd;
+
+      const isFavor = dayInfo.balanceUsd >= 0;
+      const acts = [...dayInfo.activities].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+      const actsHtml = acts.length
+        ? acts
+            .map((act) => {
+              const cat = getCategoryObj(act.category);
+              const isConf = act.status === 'confirmado';
+              const isPending = act.status === 'a_pagar';
+              const cardClass = isConf ? 'is-confirmed' : isPending ? 'is-pending' : 'is-estimated';
+              return `
+                <div class="cal-item ${cardClass}">
+                  <div class="cal-item-title">
+                    <button type="button" class="cal-time-pill ${act.time ? '' : 'is-empty'}" data-action="edit-activity-time" data-id="${act.id}" title="Clic para cargar o editar el horario">
+                      🕒 ${act.time ? escapeHtml(act.time) : 'Sin horario'}
+                    </button>
+                    ${cat.icon} ${escapeHtml(act.title)}
+                  </div>
+                  <div class="cal-item-meta">
+                    <span class="badge-inline ${statusBadgeClass(act.status)}">
+                      ${statusLabel(act.status)}
+                    </span>
+                    <strong class="num">
+                      ${act.currency === 'USD' ? fmtUsd(act.amountUsd) : `${fmtOrig(act.amount, act.currency)} (${fmtUsd(act.amountUsd)})`}
+                    </strong>
+                  </div>
+                  <div class="cal-item-actions">
+                    ${
+                      !isConf
+                        ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>`
+                        : ''
+                    }
+                    <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
+                    <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : `<div class="help-text">Sin actividades o reservas</div>`;
+
+      colsHtml.push(`
+        <div class="cal-day-col">
+          <div class="cal-day-header">
+            <div class="cal-day-top">
+              <span class="cal-weekday">Día ${dayInfo.dayNumber} · ${WEEKDAYS_ES[parseIsoDate(dateIso).getDay()]}</span>
+              <span class="cal-date">${parseIsoDate(dateIso).getDate()} ${MONTHS_ES[parseIsoDate(dateIso).getMonth()]}</span>
+            </div>
+            <div class="cal-city" title="${escapeHtml(dayInfo.city)}">${escapeHtml(dayInfo.city || 'Sin destino')}</div>
+            <div class="cal-budget-strip">
+              <div style="display:flex;justify-content:space-between;">
+                <span>Presup: <strong>${fmtUsd(dayInfo.dailyBudgetUsd)}</strong></span>
+                <span>Gasto: <strong>${fmtUsd(dayInfo.countedUsd)}</strong></span>
+              </div>
+              <div class="${isFavor ? 'text-success' : 'text-danger'}" style="font-weight:700;">
+                ${isFavor ? 'A favor' : 'En contra'}: ${fmtSignedUsd(dayInfo.balanceUsd)}
+              </div>
+            </div>
+          </div>
+
+          <div class="cal-day-body">
+            <div class="cal-section-label">Actividades y Reservas</div>
+            ${actsHtml}
+          </div>
+
+          <div class="cal-day-footer">
+            <button type="button" class="btn btn-primary" data-action="add-activity-date" data-date="${dateIso}">+ Actividad / Reserva</button>
+          </div>
+        </div>
+      `);
+    }
+
+    const weekBal = round2(weekBudget - weekSpent);
+    document.getElementById('weekSummaryBar').innerHTML = `
+      <span><strong>Presupuesto semana:</strong> ${fmtUsd(weekBudget)}</span>
+      <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(weekSpent)}</span>
+      <span><strong>Saldo semana:</strong> <strong class="${weekBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(weekBal)} (${weekBal >= 0 ? 'a favor' : 'en contra'})</strong></span>
+      <span><strong>Estimado sin confirmar:</strong> ${fmtUsd(weekEstimated)}</span>
+    `;
+
+    document.getElementById('weeklyCalendarGrid').innerHTML = colsHtml.join('');
+  }
+
+  function renderDailyCalendarView(m) {
+    const gridEl = document.getElementById('weeklyCalendarGrid');
+    gridEl.className = '';
+
+    if (m.daySummaries.length === 0) {
+      gridEl.innerHTML = `<p class="text-muted">No hay días configurados en el viaje.</p>`;
+      return;
+    }
+    if (currentDayIndex >= m.daySummaries.length) currentDayIndex = m.daySummaries.length - 1;
+    if (currentDayIndex < 0) currentDayIndex = 0;
+
+    const d = m.daySummaries[currentDayIndex];
+    document.getElementById('weekRangeLabel').textContent =
+      `Día ${d.dayNumber} de ${m.daySummaries.length} · ${fmtDateShort(d.date)}`;
+    document.getElementById('btnPrevWeek').disabled = currentDayIndex === 0;
+    document.getElementById('btnNextWeek').disabled = currentDayIndex >= m.daySummaries.length - 1;
+
+    const isFavor = d.balanceUsd >= 0;
+    document.getElementById('weekSummaryBar').innerHTML = `
+      <span><strong>Destino:</strong> ${escapeHtml(d.city || 'Sin destino')}</span>
+      <span><strong>Presupuesto del día:</strong> ${fmtUsd(d.dailyBudgetUsd)}</span>
+      <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(d.countedUsd)}</span>
+      <span><strong>Saldo del día:</strong> <strong class="${isFavor ? 'text-success' : 'text-danger'}">${fmtSignedUsd(d.balanceUsd)} (${isFavor ? 'a favor' : 'en contra'})</strong></span>
+      <span><strong>Estimado:</strong> ${fmtUsd(d.estimatedDayUsd)}</span>
+    `;
+
+    const acts = [...d.activities].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+    const actsHtml = acts.length
+      ? acts
+          .map((act) => {
+            const cat = getCategoryObj(act.category);
+            const isConf = act.status === 'confirmado';
+            const isPending = act.status === 'a_pagar';
+            const cardClass = isConf ? 'is-confirmed' : isPending ? 'is-pending' : 'is-estimated';
+            return `
+              <div class="cal-item ${cardClass}">
+                <div class="cal-item-title" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div>
+                    <button type="button" class="cal-time-pill ${act.time ? '' : 'is-empty'}" data-action="edit-activity-time" data-id="${act.id}">
+                      🕒 ${act.time ? escapeHtml(act.time) : 'Sin horario'}
+                    </button>
+                    ${cat.icon} ${escapeHtml(act.title)}
+                  </div>
+                  <strong class="num">${act.currency === 'USD' ? fmtUsd(act.amountUsd) : `${fmtOrig(act.amount, act.currency)} (${fmtUsd(act.amountUsd)})`}</strong>
+                </div>
+                ${act.notes ? `<div class="help-text">${escapeHtml(act.notes)}</div>` : ''}
+                <div class="cal-item-meta">
+                  <span class="badge-inline ${statusBadgeClass(act.status)}">${statusLabel(act.status)}</span>
+                  <div class="cal-item-actions">
+                    ${!isConf ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>` : ''}
+                    <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
+                    <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<div class="help-text">Sin actividades o reservas cargadas para este día.</div>`;
+
+    gridEl.innerHTML = `
+      <div class="daily-cal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:1rem;">Día ${d.dayNumber} · ${fmtDateShort(d.date)} (${d.date})</strong>
+            ${d.notes ? `<div class="help-text">${escapeHtml(d.notes)}</div>` : ''}
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-sm btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad / Reserva</button>
+          </div>
+        </div>
+        <div class="daily-cal-list">${actsHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderMonthlyCalendarView(m) {
+    const gridEl = document.getElementById('weeklyCalendarGrid');
+    gridEl.className = 'monthly-grid';
+
+    if (!currentMonthIso || !/^\d{4}-\d{2}$/.test(currentMonthIso)) {
+      currentMonthIso = (state.startDate || toIsoDate(new Date())).slice(0, 7);
+    }
+
+    const [yr, mo] = currentMonthIso.split('-').map(Number);
+    const firstOfMonth = new Date(yr, mo - 1, 1);
+    const daysInMonth = new Date(yr, mo, 0).getDate();
+    const startWeekdayMon0 = (firstOfMonth.getDay() + 6) % 7; // Lunes = 0
+
+    const MONTHS_FULL = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    document.getElementById('weekRangeLabel').textContent = `${MONTHS_FULL[mo - 1]} ${yr}`;
+    document.getElementById('btnPrevWeek').disabled = false;
+    document.getElementById('btnNextWeek').disabled = false;
+
+    const dayMap = {};
+    m.daySummaries.forEach((d) => {
+      dayMap[d.date] = d;
+    });
+
+    let monthBudget = 0;
+    let monthSpent = 0;
+    let monthEst = 0;
+
+    const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+      .map((w) => `<div class="monthly-weekday-head">${w}</div>`)
+      .join('');
+
+    const cells = [];
+    for (let b = 0; b < startWeekdayMon0; b++) {
+      cells.push(`<div class="monthly-cell is-outside-trip"></div>`);
+    }
+
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const dateIso = `${yr}-${String(mo).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const info = dayMap[dateIso];
+      if (!info) {
+        cells.push(`
+          <div class="monthly-cell is-outside-trip">
+            <div class="monthly-cell-head"><span>${dayNum}</span></div>
+          </div>
+        `);
+        continue;
+      }
+
+      monthBudget += info.dailyBudgetUsd;
+      monthSpent += info.countedUsd;
+      monthEst += info.estimatedDayUsd;
+      const isFavor = info.balanceUsd >= 0;
+
+      const sortedActs = [...info.activities].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+      const chips = sortedActs.slice(0, 3).map((act) => {
+        const cat = getCategoryObj(act.category);
+        return `<div class="monthly-chip" title="${escapeHtml(act.title)}">${act.time ? act.time + ' ' : ''}${cat.icon} ${escapeHtml(act.title)}</div>`;
+      }).join('');
+      const more = sortedActs.length > 3 ? `<div class="help-text">+${sortedActs.length - 3} más...</div>` : '';
+
+      cells.push(`
+        <div class="monthly-cell">
+          <div class="monthly-cell-head">
+            <button type="button" class="monthly-day-link" data-action="open-day-view" data-date="${dateIso}" title="Ver detalle del día">
+              ${dayNum} · Día ${info.dayNumber}
+            </button>
+            <span class="${isFavor ? 'text-success' : 'text-danger'} num" style="font-weight:700;font-size:0.72rem;">
+              ${fmtSignedUsd(info.balanceUsd)}
+            </span>
+          </div>
+          ${chips}${more}
+        </div>
+      `);
+    }
+
+    const monthBal = round2(monthBudget - monthSpent);
+    document.getElementById('weekSummaryBar').innerHTML = `
+      <span><strong>Presupuesto del mes:</strong> ${fmtUsd(monthBudget)}</span>
+      <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(monthSpent)}</span>
+      <span><strong>Saldo del mes:</strong> <strong class="${monthBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(monthBal)}</strong></span>
+      <span><strong>Estimado:</strong> ${fmtUsd(monthEst)}</span>
+    `;
+
+    gridEl.innerHTML = headers + cells.join('');
+  }
+
+  // ---------- TAB 3: ACTIVIDADES Y RESERVAS ----------
+  function renderActivitiesTab() {
+    populateCategoryAndDayFilters();
+
+    const search = document.getElementById('filterSearch').value.trim().toLowerCase();
+    const cat = document.getElementById('filterCategory').value;
+    const status = document.getElementById('filterStatus').value;
+    const currency = document.getElementById('filterCurrency').value;
+    const dayFilter = document.getElementById('filterDay').value;
+
+    const filtered = state.activities
+      .filter((a) => {
+        if (cat !== 'all' && a.category !== cat) return false;
+        if (status !== 'all' && a.status !== status) return false;
+        if (currency !== 'all' && a.currency !== currency) return false;
+        if (dayFilter !== 'all' && a.date !== dayFilter) return false;
+        if (search) {
+          const hay = `${a.title} ${a.notes || ''} ${a.category}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+    const sumConf = round2(filtered.filter((a) => a.status === 'confirmado').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
+    const sumPend = round2(filtered.filter((a) => a.status === 'a_pagar').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
+    const sumEst = round2(filtered.filter((a) => a.status === 'estimado').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
+
+    document.getElementById('activitiesFilterSummary').innerHTML = `
+      <span>Mostrando <strong>${filtered.length}</strong> de ${state.activities.length} registros</span>
+      <span class="text-success">Confirmado: <strong class="num">${fmtUsd(sumConf)}</strong></span>
+      <span class="text-warning">A pagar: <strong class="num">${fmtUsd(sumPend)}</strong></span>
+      <span style="color:#3730a3;">Estimado: <strong class="num">${fmtUsd(sumEst)}</strong></span>
+    `;
+
+    const tbody = document.getElementById('activitiesTableBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">No hay actividades o reservas que coincidan con los filtros actuales.</td></tr>`;
+      return;
+    }
+
+    const dayNumMap = {};
+    state.days.forEach((d) => {
+      dayNumMap[d.date] = d.dayNumber;
+    });
+
+    tbody.innerHTML = filtered
+      .map((act) => {
+        const catObj = getCategoryObj(act.category);
+        const isConf = act.status === 'confirmado';
+        const isPend = act.status === 'a_pagar';
+        const btnCls = isConf ? 'is-confirmed' : isPend ? 'is-pending' : 'is-estimated';
+        const dayBadge = dayNumMap[act.date] ? `Día ${dayNumMap[act.date]} · ` : '';
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600">${dayBadge}${fmtDateShort(act.date)}</div>
+              <div class="help-text">${act.date}${act.time ? ` · 🕒 ${escapeHtml(act.time)}` : ''}</div>
+            </td>
+            <td>
+              <div style="font-weight:600">${escapeHtml(act.title)}</div>
+              ${act.notes ? `<div class="help-text">${escapeHtml(act.notes)}</div>` : ''}
+            </td>
+            <td>
+              <span class="cat-badge">${catObj.icon} ${escapeHtml(act.category)}</span>
+            </td>
+            <td>
+              <button type="button"
+                class="status-toggle-btn ${btnCls}"
+                data-action="${isConf ? 'toggle-activity-status' : 'confirm-activity'}"
+                data-id="${act.id}"
+                title="${isConf ? 'Clic para pasar a A pagar' : 'Clic para confirmar pago y monto real'}">
+                ${statusLabel(act.status)}
+              </button>
+            </td>
+            <td class="num">${fmtOrig(act.amount, act.currency)}</td>
+            <td class="num text-muted">
+              ${act.currency === 'USD' ? '1.00' : `1 USD = ${fmtNum(act.exchangeRate, act.currency === 'ARS' ? 2 : 4)}`}
+            </td>
+            <td class="num"><strong>${fmtUsd(act.amountUsd)}</strong></td>
+            <td class="actions-col">
+              <div class="row-actions">
+                ${
+                  !isConf
+                    ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>`
+                    : ''
+                }
+                <button type="button" class="btn btn-xs btn-warning-soft" data-action="replace-activity" data-id="${act.id}" title="Reemplazar tarifa o reserva por un cambio">Reemplazar</button>
+                <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
+                <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function populateCategoryAndDayFilters() {
+    const catSel = document.getElementById('filterCategory');
+    const currentCat = catSel.value;
+    catSel.innerHTML = `<option value="all">Todas las categorías</option>` +
+      CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join('');
+    if (currentCat && Array.from(catSel.options).some((o) => o.value === currentCat)) {
+      catSel.value = currentCat;
+    } else {
+      catSel.value = 'all';
+    }
+
+    const daySel = document.getElementById('filterDay');
+    const currentDay = daySel.value;
+    daySel.innerHTML = `<option value="all">Todos los días</option>` +
+      state.days.map((d) => `<option value="${d.date}">Día ${d.dayNumber} · ${d.date} (${escapeHtml(d.city || 'Sin ciudad')})</option>`).join('');
+    if (currentDay && Array.from(daySel.options).some((o) => o.value === currentDay)) {
+      daySel.value = currentDay;
+    } else {
+      daySel.value = 'all';
+    }
+  }
+
+  // ---------- TAB 4: COTIZACIONES DEL DÍA ----------
+  function renderRatesTab() {
+    const sorted = [...state.exchangeRates].sort((a, b) => b.date.localeCompare(a.date) || a.currency.localeCompare(b.currency));
+    const tbody = document.getElementById('ratesTableBody');
+
+    if (sorted.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-muted" style="text-align:center;padding:20px;">No hay cotizaciones cargadas.</td></tr>`;
+    } else {
+      tbody.innerHTML = sorted
+        .map((r) => {
+          const usedAct = state.activities.filter((a) => a.date === r.date && a.currency === r.currency).length;
+          const inverse = r.ratePerUsd > 0 ? 1 / r.ratePerUsd : 0;
+          return `
+            <tr>
+              <td><strong>${r.date}</strong> <span class="help-text">(${fmtDateShort(r.date)})</span></td>
+              <td><span class="cat-badge">${r.currency}</span></td>
+              <td class="num"><strong>1 USD = ${fmtNum(r.ratePerUsd, r.currency === 'ARS' ? 2 : 4)} ${r.currency}</strong></td>
+              <td class="num text-muted">1 ${r.currency} = ${fmtNum(inverse, 4)} USD</td>
+              <td class="num">${usedAct} reg.</td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button type="button" class="btn btn-xs btn-outline" data-action="edit-rate" data-id="${r.id}">Editar</button>
+                  <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-rate" data-id="${r.id}">✕</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    const convDate = document.getElementById('convDate');
+    if (!convDate.value) {
+      convDate.value = state.startDate;
+      syncConverterRateFromDate();
+    } else {
+      updateConverterResult();
+    }
+  }
+
+  function syncConverterRateFromDate() {
+    const date = document.getElementById('convDate').value || state.startDate;
+    const currency = document.getElementById('convCurrency').value;
+    const info = lookupRate(date, currency);
+    document.getElementById('convRate').value = info.rate;
+    document.getElementById('convRateLabel').textContent = `Cotización (1 USD = ? ${currency})`;
+    updateConverterResult();
+  }
+
+  function updateConverterResult() {
+    const currency = document.getElementById('convCurrency').value;
+    const amount = Number(document.getElementById('convAmount').value || 0);
+    const rate = Number(document.getElementById('convRate').value || 0);
+    const usd = convertToUsd(amount, currency, rate);
+    document.getElementById('convResultBox').innerHTML =
+      `${fmtOrig(amount, currency)} = <span class="text-success">${fmtUsd(usd)}</span>`;
+  }
+
+  // ---------- TAB 5: CONFIGURACIÓN E ITINERARIO ----------
+  function diffDaysInclusive(startIso, endIso) {
+    if (!startIso || !endIso) return 1;
+    const s = parseIsoDate(startIso);
+    const e = parseIsoDate(endIso);
+    if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return 1;
+    return Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+  }
+
+  function renderConfigTab() {
+    document.getElementById('cfgTripName').value = state.tripName;
+    document.getElementById('cfgStartDate').value = state.startDate;
+    document.getElementById('cfgEndDate').value = state.endDate;
+    document.getElementById('cfgDayCount').value = Math.max(1, state.days.length || diffDaysInclusive(state.startDate, state.endDate));
+    document.getElementById('cfgBudgetMode').value = state.budgetMode;
+    updateConfigBudgetLabel();
+
+    document.getElementById('btnRemoveDay').disabled = state.days.length <= 1;
+
+    // Presupuesto por categoría
+    const catInputsEl = document.getElementById('categoryBudgetsInputs');
+    let catBudgetSum = 0;
+    catInputsEl.innerHTML = CATEGORIES.map((c) => {
+      const val = round2((state.categoryBudgets && state.categoryBudgets[c.id]) || 0);
+      catBudgetSum += val;
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <label for="catBudget_${escapeHtml(c.id)}" style="font-size:0.84rem;font-weight:600;margin:0;">
+            ${c.icon} ${escapeHtml(c.label)}
+          </label>
+          <input type="number"
+            id="catBudget_${escapeHtml(c.id)}"
+            data-cat-budget="${escapeHtml(c.id)}"
+            class="input-sm num"
+            style="width:130px;text-align:right;"
+            step="0.01"
+            min="0"
+            value="${val}" />
+        </div>
+      `;
+    }).join('');
+    document.getElementById('cfgCategoryTotalBadge').textContent = `Total: ${fmtUsd(catBudgetSum)}`;
+
+    const list = document.getElementById('itineraryConfigList');
+    list.innerHTML = state.days
+      .map((d) => {
+        const dayActs = state.activities
+          .filter((a) => a.date === d.date)
+          .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+        const actsHtml = dayActs.length
+          ? dayActs
+              .map((act) => {
+                const cat = getCategoryObj(act.category);
+                const isConf = act.status === 'confirmado';
+                return `
+                  <div class="itinerary-act-item">
+                    <div class="itinerary-act-left">
+                      <input type="time"
+                        class="inline-time-input"
+                        value="${escapeHtml(act.time || '')}"
+                        data-action="inline-act-time"
+                        data-id="${act.id}"
+                        aria-label="Horario para ${escapeHtml(act.title)}"
+                        title="Cargar o editar horario (se refleja en el calendario)" />
+                      <span>${cat.icon} <strong>${escapeHtml(act.title)}</strong></span>
+                      <span class="badge-inline ${statusBadgeClass(act.status)}">
+                        ${statusLabel(act.status)}
+                      </span>
+                    </div>
+                    <div class="row-actions" style="align-items:center;">
+                      <span class="help-text num">${fmtUsd(act.amountUsd)}</span>
+                      ${
+                        !isConf
+                          ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar</button>`
+                          : ''
+                      }
+                      <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
+                      <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')
+          : `<div class="help-text">Sin actividades o reservas. Usá <strong>+ Actividad</strong> para agregar con horario.</div>`;
+
+        return `
+          <div class="itinerary-day-row">
+            <div class="itinerary-day-head">
+              <div>
+                <strong>Día ${d.dayNumber} · ${fmtDateShort(d.date)}</strong>
+                <div class="help-text">${escapeHtml(d.city || 'Sin destino')} ${d.notes ? `· ${escapeHtml(d.notes)}` : ''}</div>
+              </div>
+              <div class="row-actions" style="align-items:center;">
+                <span class="pill-note num">${fmtUsd(d.dailyBudgetUsd)}</span>
+                <button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>
+                <button type="button" class="btn btn-xs btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
+              </div>
+            </div>
+            <div class="itinerary-acts-list">
+              ${actsHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function updateConfigBudgetLabel() {
+    const mode = document.getElementById('cfgBudgetMode').value;
+    const input = document.getElementById('cfgBudgetValue');
+    const label = document.getElementById('cfgBudgetValueLabel');
+    const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+    if (mode === 'total') {
+      label.textContent = 'Presupuesto total del viaje (USD)';
+      input.value = currentTotal || round2(state.defaultDailyBudgetUsd * Math.max(1, state.days.length));
+    } else {
+      label.textContent = 'Presupuesto diario base (USD/día)';
+      input.value = state.defaultDailyBudgetUsd;
+    }
+  }
+
+  // ---------- CIERRE Y PDF ----------
+  function renderClosurePreview(m) {
+    const isFavor = m.remainingTrip >= 0;
+    const preview = document.getElementById('closurePreviewContent');
+
+    const catRows = m.categoryTotals
+      .map(
+        (c) => `
+        <tr>
+          <td>${c.icon} ${escapeHtml(c.category)}</td>
+          <td class="num">${c.budget > 0 ? fmtUsd(c.budget) : '—'}</td>
+          <td class="num text-success">${fmtUsd(c.confirmed)}</td>
+          <td class="num text-warning">${fmtUsd(c.pending)}</td>
+          <td class="num"><strong>${fmtUsd(c.total)}</strong></td>
+          <td class="num ${c.budget > 0 ? (c.balance >= 0 ? 'text-success' : 'text-danger') : 'text-muted'}">
+            ${c.budget > 0 ? `<strong>${fmtSignedUsd(c.balance)} (${c.balance >= 0 ? 'Ahorro' : 'Excedido'})</strong>` : '—'}
+          </td>
+        </tr>
+      `
+      )
+      .join('');
+
+    const dayRows = m.daySummaries
+      .map((d) => {
+        const fav = d.balanceUsd >= 0;
+        const actsTxt = d.activities
+          .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
+          .map((a) => `${a.time ? a.time + ' ' : ''}${a.title} (${a.status === 'confirmado' ? 'Conf' : a.status === 'a_pagar' ? 'A pagar' : 'Est'})`)
+          .join('; ');
+        return `
+          <tr>
+            <td><strong>Día ${d.dayNumber}</strong> · ${d.date}</td>
+            <td>${escapeHtml(d.city || '—')}</td>
+            <td class="num">${fmtUsd(d.dailyBudgetUsd)}</td>
+            <td class="num">${fmtUsd(d.confirmedUsd)}</td>
+            <td class="num">${fmtUsd(d.pendingUsd)}</td>
+            <td class="num ${fav ? 'text-success' : 'text-danger'}"><strong>${fmtSignedUsd(d.balanceUsd)} (${fav ? 'A favor' : 'En contra'})</strong></td>
+            <td class="help-text">${escapeHtml(actsTxt || '—')}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    preview.innerHTML = `
+      <div class="closure-kpi-grid">
+        <div class="closure-box">
+          <div class="closure-box-label">Presupuesto total</div>
+          <div class="closure-box-val num">${fmtUsd(m.totalBudget)}</div>
+          <div class="help-text">${state.days.length} días (${state.startDate} → ${state.endDate})</div>
+        </div>
+        <div class="closure-box">
+          <div class="closure-box-label">Gastado total (Conf + A pagar)</div>
+          <div class="closure-box-val num">${fmtUsd(m.totalCommitted)}</div>
+          <div class="help-text">Conf: ${fmtUsd(m.totalConfirmed)} · A pagar: ${fmtUsd(m.totalPending)}</div>
+        </div>
+        <div class="closure-box">
+          <div class="closure-box-label">${isFavor ? 'Saldo a favor final' : 'Saldo en contra final'}</div>
+          <div class="closure-box-val num ${isFavor ? 'text-success' : 'text-danger'}">${fmtSignedUsd(m.remainingTrip)}</div>
+          <div class="help-text">${isFavor ? 'Ahorro acumulado sobre presupuesto' : 'Exceso sobre presupuesto'}</div>
+        </div>
+        <div class="closure-box">
+          <div class="closure-box-label">Actividades aún estimadas</div>
+          <div class="closure-box-val num">${fmtUsd(m.totalEstimatedActivities)}</div>
+          <div class="help-text">${m.estimatedCount} actividad(es) sin confirmar pago</div>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;">Desglose por las 7 categorías (USD)</h4>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Categoría</th>
+                <th class="num">Presupuestado</th>
+                <th class="num">Confirmado</th>
+                <th class="num">A pagar</th>
+                <th class="num">Total USD</th>
+                <th class="num">Ahorro / Excedido</th>
+              </tr>
+            </thead>
+            <tbody>${catRows}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;">Detalle día por día</h4>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Día</th>
+                <th>Destino</th>
+                <th class="num">Presup.</th>
+                <th class="num">Conf.</th>
+                <th class="num">A pagar</th>
+                <th class="num">Saldo día</th>
+                <th>Actividades y reservas</th>
+              </tr>
+            </thead>
+            <tbody>${dayRows}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btnToggleTripClosed').textContent = state.isClosed
+      ? '🔓 Reabrir viaje'
+      : '🔒 Marcar viaje como cerrado';
+
+    const actRowsPrint = [...state.activities]
+      .filter((a) => a.status !== 'estimado')
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'))
+      .map(
+        (a) => `
+        <tr>
+          <td>${a.date}${a.time ? ' ' + escapeHtml(a.time) : ''}</td>
+          <td>${escapeHtml(a.title)} (${escapeHtml(a.category)})</td>
+          <td>${a.status === 'confirmado' ? 'Confirmado' : 'A pagar'}</td>
+          <td class="num">${fmtOrig(a.amount, a.currency)}</td>
+          <td class="num">${a.currency === 'USD' ? '1.00' : fmtNum(a.exchangeRate, 2)}</td>
+          <td class="num"><strong>${fmtUsd(a.amountUsd)}</strong></td>
+        </tr>
+      `
+      )
+      .join('');
+
+    document.getElementById('printReportContainer').innerHTML = `
+      <div class="print-header">
+        <h1>${escapeHtml(state.tripName)} — Cierre del Viaje</h1>
+        <p>Fechas: ${state.startDate} al ${state.endDate} (${state.days.length} días) · Moneda base: USD · Estado: ${state.isClosed ? 'CERRADO' : 'EN CURSO'}</p>
+        <p><strong>Presupuesto:</strong> ${fmtUsd(m.totalBudget)} | <strong>Confirmado:</strong> ${fmtUsd(m.totalConfirmed)} | <strong>A pagar:</strong> ${fmtUsd(m.totalPending)} | <strong>Saldo final:</strong> ${fmtSignedUsd(m.remainingTrip)}</p>
+      </div>
+      <h3>Desglose por Categoría</h3>
+      <table class="print-table">
+        <thead><tr><th>Categoría</th><th class="num">Presupuestado</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Total USD</th><th class="num">Ahorro / Excedido</th></tr></thead>
+        <tbody>${catRows}</tbody>
+      </table>
+      <h3>Detalle Día por Día</h3>
+      <table class="print-table">
+        <thead><tr><th>Día</th><th>Destino</th><th class="num">Presupuesto</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Saldo</th><th>Actividades</th></tr></thead>
+        <tbody>${dayRows}</tbody>
+      </table>
+      <h3>Detalle de Actividades y Reservas Confirmadas / A Pagar</h3>
+      <table class="print-table">
+        <thead><tr><th>Fecha / Hora</th><th>Actividad / Reserva</th><th>Estado</th><th class="num">Original</th><th class="num">Cotización</th><th class="num">Total USD</th></tr></thead>
+        <tbody>${actRowsPrint || '<tr><td colspan="6">Sin reservas o pagos registrados</td></tr>'}</tbody>
+      </table>
+    `;
+  }
+
+  // ---------- MODALES Y FORMULARIOS ----------
+  function openModal(id) {
+    document.getElementById(id).classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+  }
+
+  function populateCategorySelect(selectEl, selected) {
+    selectEl.innerHTML = CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join('');
+    if (selected) selectEl.value = selected;
+  }
+
+  // Modal Unificado de Actividad / Reserva (Crear / Editar / Reemplazar Tarifa)
+  function openActivityModal(activityId, presetDate, focusField, mode) {
+    const form = document.getElementById('activityForm');
+    form.reset();
+    populateCategorySelect(document.getElementById('actCategory'), 'Actividades');
+
+    const effectiveMode = mode || (activityId ? 'edit' : 'create');
+    document.getElementById('actMode').value = effectiveMode;
+    const replaceBanner = document.getElementById('replaceBanner');
+    replaceBanner.classList.add('hidden');
+
+    if (!activityId) {
+      document.getElementById('activityModalTitle').textContent = 'Nueva Actividad o Reserva';
+      document.getElementById('actSubmitBtn').textContent = 'Guardar actividad';
+      document.getElementById('actId').value = '';
+      document.getElementById('actStatus').value = 'a_pagar';
+      document.getElementById('actDate').value = presetDate || state.startDate;
+      document.getElementById('actCurrency').value = 'USD';
+      document.getElementById('actSaveRate').checked = true;
+      syncActivityCurrencyUi(true);
+    } else {
+      const act = state.activities.find((a) => a.id === activityId);
+      if (!act) return;
+      document.getElementById('actId').value = act.id;
+      document.getElementById('actCategory').value = act.category;
+      document.getElementById('actStatus').value = act.status;
+      document.getElementById('actTitle').value = act.title;
+      document.getElementById('actDate').value = act.date;
+      document.getElementById('actTime').value = act.time || '';
+      document.getElementById('actCurrency').value = act.currency;
+      document.getElementById('actAmount').value = act.amount;
+      document.getElementById('actRate').value = act.exchangeRate;
+      document.getElementById('actNotes').value = act.notes || '';
+      document.getElementById('actSaveRate').checked = true;
+
+      if (effectiveMode === 'replace') {
+        document.getElementById('activityModalTitle').textContent = 'Reemplazar Tarifa / Cambiar Reserva';
+        document.getElementById('actSubmitBtn').textContent = 'Aplicar reemplazo';
+        replaceBanner.classList.remove('hidden');
+        replaceBanner.innerHTML = `
+          <strong>Tarifa actual:</strong> ${fmtOrig(act.amount, act.currency)} (${fmtUsd(act.amountUsd)}) · Estado: <strong>${statusLabel(act.status)}</strong>.<br/>
+          Ingresá el nuevo monto, moneda, cotización o estado para actualizar la reserva.
+        `;
+      } else {
+        document.getElementById('activityModalTitle').textContent = 'Editar Actividad o Reserva';
+        document.getElementById('actSubmitBtn').textContent = 'Guardar cambios';
+      }
+      syncActivityCurrencyUi(false);
+    }
+
+    openModal('activityModal');
+    if (focusField === 'time') {
+      setTimeout(() => document.getElementById('actTime').focus(), 40);
+    }
+  }
+
+  function syncActivityCurrencyUi(forceLookupRate) {
+    const currency = document.getElementById('actCurrency').value;
+    const date = document.getElementById('actDate').value || state.startDate;
+    const rateGroup = document.getElementById('actRateGroup');
+    const previewBox = document.getElementById('actConversionPreview');
+
+    document.getElementById('actAmountLabel').textContent = `Monto en ${currency} *`;
+
+    if (currency === 'USD') {
+      rateGroup.classList.add('hidden');
+      previewBox.classList.add('hidden');
+      document.getElementById('actRate').required = false;
+    } else {
+      rateGroup.classList.remove('hidden');
+      previewBox.classList.remove('hidden');
+      document.getElementById('actRate').required = true;
+      document.getElementById('actRateLabel').textContent = `Cotización del día (1 USD = ? ${currency}) *`;
+
+      const info = lookupRate(date, currency);
+      if (forceLookupRate || !document.getElementById('actRate').value) {
+        document.getElementById('actRate').value = info.rate;
+      }
+      document.getElementById('actRateHint').textContent = info.exact
+        ? `Cotización cargada para ${date}.`
+        : info.sourceDate
+        ? `Sin cotización exacta para ${date}; se sugiere la del ${info.sourceDate}.`
+        : `Ingresá cuántos ${currency} equivalen a 1 USD.`;
+      updateActivityUsdPreview();
+    }
+  }
+
+  function updateActivityUsdPreview() {
+    const currency = document.getElementById('actCurrency').value;
+    const amount = Number(document.getElementById('actAmount').value || 0);
+    const rate = Number(document.getElementById('actRate').value || 0);
+    document.getElementById('actUsdPreview').textContent = fmtUsd(convertToUsd(amount, currency, rate));
+  }
+
+  // Modal Confirmar Pago / Gasto Real
+  function openConfirmActivityModal(activityId) {
+    const act = state.activities.find((a) => a.id === activityId);
+    if (!act) return;
+
+    document.getElementById('confActId').value = act.id;
+    document.getElementById('confActSummary').innerHTML = `
+      <strong>${escapeHtml(act.title)}</strong> (${escapeHtml(act.category)})<br/>
+      ${act.status === 'a_pagar' ? 'Reserva pendiente' : 'Estimado original'}:
+      <strong>${fmtOrig(act.amount, act.currency)}</strong> (${fmtUsd(act.amountUsd)}${act.currency !== 'USD' ? ` · cotiz. ${act.exchangeRate}` : ''}).<br/>
+      Confirmá o editá el monto, moneda y cotización real del pago efectuado.
+    `;
+    document.getElementById('confDate').value = act.date;
+    document.getElementById('confTime').value = act.time || '';
+    document.getElementById('confCurrency').value = act.currency;
+    document.getElementById('confAmount').value = act.amount;
+    document.getElementById('confRate').value = act.exchangeRate || lookupRate(act.date, act.currency).rate;
+    document.getElementById('confNotes').value = act.notes || '';
+    document.getElementById('confSaveRate').checked = true;
+    syncConfirmCurrencyUi(false);
+    openModal('confirmActivityModal');
+  }
+
+  function syncConfirmCurrencyUi(forceLookupRate) {
+    const currency = document.getElementById('confCurrency').value;
+    const date = document.getElementById('confDate').value || state.startDate;
+    const rateGroup = document.getElementById('confRateGroup');
+    const saveRateRow = document.getElementById('confSaveRateRow');
+
+    if (currency === 'USD') {
+      rateGroup.classList.add('hidden');
+      saveRateRow.classList.add('hidden');
+      document.getElementById('confRate').required = false;
+    } else {
+      rateGroup.classList.remove('hidden');
+      saveRateRow.classList.remove('hidden');
+      document.getElementById('confRate').required = true;
+      document.getElementById('confRateLabel').textContent = `Cotización (1 USD = ? ${currency})`;
+      if (forceLookupRate || !document.getElementById('confRate').value) {
+        document.getElementById('confRate').value = lookupRate(date, currency).rate;
+      }
+    }
+    const amount = Number(document.getElementById('confAmount').value || 0);
+    const rate = Number(document.getElementById('confRate').value || 1);
+    document.getElementById('confUsdPreview').textContent = fmtUsd(convertToUsd(amount, currency, rate));
+  }
+
+  // Modal Cotización del día
+  function openRateModal(rateId) {
+    document.getElementById('rateForm').reset();
+    if (!rateId) {
+      document.getElementById('rateModalTitle').textContent = 'Nueva Cotización del Día';
+      document.getElementById('rateEditKey').value = '';
+      document.getElementById('rateDate').value = state.startDate;
+      document.getElementById('rateCurrency').value = 'ARS';
+      document.getElementById('rateValue').value = lookupRate(state.startDate, 'ARS').rate;
+    } else {
+      const r = state.exchangeRates.find((x) => x.id === rateId);
+      if (!r) return;
+      document.getElementById('rateModalTitle').textContent = 'Editar Cotización del Día';
+      document.getElementById('rateEditKey').value = r.id;
+      document.getElementById('rateDate').value = r.date;
+      document.getElementById('rateCurrency').value = r.currency;
+      document.getElementById('rateValue').value = r.ratePerUsd;
+    }
+    updateRateModalHints();
+    openModal('rateModal');
+  }
+
+  function updateRateModalHints() {
+    const cur = document.getElementById('rateCurrency').value;
+    const val = Number(document.getElementById('rateValue').value || 0);
+    document.getElementById('rateValueLabel').textContent = `¿Cuántos ${cur} equivalen a 1 USD? *`;
+    document.getElementById('rateInverseHint').textContent =
+      val > 0 ? `Equivalencia: 1 USD = ${fmtNum(val, cur === 'ARS' ? 2 : 4)} ${cur} · 1 ${cur} = ${fmtNum(1 / val, 5)} USD` : 'Equivalencia: —';
+  }
+
+  // Modal Día
+  function renderDayModalActivities(dateIso) {
+    const container = document.getElementById('dayModalActivitiesList');
+    const dayActs = state.activities
+      .filter((a) => a.date === dateIso)
+      .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+    if (dayActs.length === 0) {
+      container.innerHTML = `<div class="help-text">Sin actividades en este día. Tocá <strong>+ Actividad</strong> para cargar una con horario.</div>`;
+      return;
+    }
+
+    container.innerHTML = dayActs
+      .map((act) => {
+        const cat = getCategoryObj(act.category);
+        const isConf = act.status === 'confirmado';
+        return `
+          <div class="itinerary-act-item">
+            <div class="itinerary-act-left">
+              <input type="time"
+                class="inline-time-input"
+                value="${escapeHtml(act.time || '')}"
+                data-action="inline-act-time"
+                data-id="${act.id}"
+                aria-label="Horario para ${escapeHtml(act.title)}" />
+              <span>${cat.icon} <strong>${escapeHtml(act.title)}</strong></span>
+              <span class="badge-inline ${statusBadgeClass(act.status)}">${statusLabel(act.status)}</span>
+            </div>
+            <div class="row-actions">
+              ${
+                !isConf
+                  ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar</button>`
+                  : ''
+              }
+              <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openDayModal(dateIso) {
+    const day = state.days.find((d) => d.date === dateIso);
+    if (!day) return;
+    document.getElementById('dayModalTitle').textContent = `Día ${day.dayNumber} · ${fmtDateShort(day.date)}`;
+    document.getElementById('dayEditDate').value = day.date;
+    document.getElementById('dayCity').value = day.city || '';
+    document.getElementById('dayBudgetInput').value = day.dailyBudgetUsd;
+    document.getElementById('dayNotesInput').value = day.notes || '';
+    renderDayModalActivities(day.date);
+    openModal('dayModal');
+  }
+
+  function askConfirm(title, message, onOk) {
+    document.getElementById('confirmDialogTitle').textContent = title;
+    document.getElementById('confirmDialogMessage').textContent = message;
+    pendingConfirmAction = onOk;
+    openModal('confirmDialogModal');
+  }
+
+  function showToast(msg, type) {
+    const box = document.getElementById('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast toast-${type || 'success'}`;
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 3400);
+  }
+
+  // ---------- EVENTOS ----------
+  function bindEvents() {
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.dataset.tab;
+        document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${currentTab}`));
+      });
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach((bg) => {
+      bg.addEventListener('click', (e) => {
+        if (e.target === bg) bg.classList.add('hidden');
+      });
+    });
+
+    document.getElementById('btnNewActivity').addEventListener('click', () => openActivityModal(null));
+    document.getElementById('btnNewActivityTable').addEventListener('click', () => openActivityModal(null));
+    document.getElementById('btnNewRate').addEventListener('click', () => openRateModal(null));
+
+    document.getElementById('btnOpenClosure').addEventListener('click', () => {
+      renderClosurePreview(computeMetrics());
+      openModal('closureModal');
+    });
+
+    // ---------- BACKUP & RESTAURACIÓN (.JSON) ----------
+    function buildBackupPayload() {
+      return {
+        app: 'ViajeControl',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        data: state
+      };
+    }
+
+    function resetBackupModal() {
+      pendingBackupState = null;
+      document.getElementById('backupFileInput').value = '';
+      document.getElementById('backupPasteInput').value = '';
+      document.getElementById('backupErrorBox').classList.add('hidden');
+      document.getElementById('backupErrorBox').textContent = '';
+      document.getElementById('backupPreviewBox').classList.add('hidden');
+      document.getElementById('backupPreviewBox').innerHTML = '';
+      document.getElementById('btnConfirmRestoreBackup').disabled = true;
+    }
+
+    function parseAndPreviewBackup(rawText) {
+      const errBox = document.getElementById('backupErrorBox');
+      const prevBox = document.getElementById('backupPreviewBox');
+      const confirmBtn = document.getElementById('btnConfirmRestoreBackup');
+
+      errBox.classList.add('hidden');
+      prevBox.classList.add('hidden');
+      confirmBtn.disabled = true;
+      pendingBackupState = null;
+
+      try {
+        const parsed = JSON.parse(rawText);
+        const candidate = parsed && parsed.data ? parsed.data : parsed;
+        if (!candidate || !Array.isArray(candidate.days) || candidate.days.length === 0) {
+          throw new Error('El archivo no contiene un itinerario de viaje válido.');
+        }
+
+        const normalized = normalizeState(candidate);
+        pendingBackupState = normalized;
+
+        const exportedTxt = parsed && parsed.exportedAt
+          ? new Date(parsed.exportedAt).toLocaleString('es-AR')
+          : 'Sin fecha registrada';
+
+        prevBox.innerHTML = `
+          <div><strong>✓ Respaldo válido listo para restaurar</strong></div>
+          <div><strong>Viaje:</strong> ${escapeHtml(normalized.tripName)}</div>
+          <div><strong>Fechas:</strong> ${normalized.startDate} al ${normalized.endDate} (${normalized.days.length} días)</div>
+          <div><strong>Actividades y reservas:</strong> ${normalized.activities.length} · <strong>Cotizaciones:</strong> ${normalized.exchangeRates.length}</div>
+          <div class="help-text">Exportado: ${escapeHtml(exportedTxt)} · Al restaurar se reemplazarán los datos actuales de este navegador.</div>
+        `;
+        prevBox.classList.remove('hidden');
+        confirmBtn.disabled = false;
+      } catch (err) {
+        errBox.textContent = `No se pudo leer el backup: ${err.message || 'formato JSON inválido'}`;
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('btnExportBackup').addEventListener('click', () => {
+      const payload = buildBackupPayload();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const slug = (state.tripName || 'viaje')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '_')
+        .replace(/^_+|_+$/g, '');
+      const today = toIsoDate(new Date());
+      const fileName = `Backup_${slug || 'viaje'}_${today}.json`;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast(`Backup guardado: ${fileName}`, 'success');
+    });
+
+    document.getElementById('btnImportBackup').addEventListener('click', () => {
+      resetBackupModal();
+      openModal('backupModal');
+    });
+
+    document.getElementById('backupFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => parseAndPreviewBackup(String(ev.target.result || ''));
+      reader.onerror = () => {
+        const errBox = document.getElementById('backupErrorBox');
+        errBox.textContent = 'Error al leer el archivo seleccionado.';
+        errBox.classList.remove('hidden');
+      };
+      reader.readAsText(file, 'UTF-8');
+    });
+
+    document.getElementById('btnParseBackupText').addEventListener('click', () => {
+      const txt = document.getElementById('backupPasteInput').value.trim();
+      if (!txt) {
+        showToast('Pegá el texto JSON del respaldo primero', 'warning');
+        return;
+      }
+      parseAndPreviewBackup(txt);
+    });
+
+    document.getElementById('btnCopyBackupText').addEventListener('click', async () => {
+      const jsonStr = JSON.stringify(buildBackupPayload());
+      try {
+        await navigator.clipboard.writeText(jsonStr);
+        showToast('Respaldo copiado al portapapeles', 'success');
+      } catch (e) {
+        document.getElementById('backupPasteInput').value = jsonStr;
+        document.getElementById('backupPasteInput').select();
+        showToast('Respaldo mostrado en el cuadro para copiar manualmente', 'warning');
+      }
+    });
+
+    document.getElementById('btnConfirmRestoreBackup').addEventListener('click', () => {
+      if (!pendingBackupState) return;
+      state = pendingBackupState;
+      pendingBackupState = null;
+      currentWeekIndex = 0;
+      saveState();
+      renderAll();
+      closeModal('backupModal');
+      showToast(`Backup restaurado: ${state.tripName}`, 'success');
+    });
+
+    document.getElementById('btnRestoreDemo').addEventListener('click', () => {
+      askConfirm(
+        'Restaurar datos de prueba',
+        'Se cargará nuevamente el viaje de ejemplo con todas las monedas, actividades, reservas y horarios. ¿Continuar?',
+        () => {
+          state = createSampleTripData();
+          currentWeekIndex = 0;
+          saveState();
+          renderAll();
+          showToast('Datos de prueba restaurados', 'success');
+        }
+      );
+    });
+
+    document.getElementById('btnResetEmpty').addEventListener('click', () => {
+      askConfirm(
+        'Empezar viaje desde cero',
+        'Se limpiarán las actividades, reservas y cotizaciones actuales para comenzar un viaje nuevo. ¿Continuar?',
+        () => {
+          state = createEmptyTripData();
+          currentWeekIndex = 0;
+          saveState();
+          renderAll();
+          document.querySelector('.nav-tab[data-tab="config"]').click();
+          showToast('Viaje reiniciado desde cero. Configurá fechas y presupuesto.', 'warning');
+        }
+      );
+    });
+
+    document.getElementById('toggleIncludePending').addEventListener('change', (e) => {
+      state.includePendingInBalance = e.target.checked;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnRebalanceDays').addEventListener('click', () => {
+      const m = computeMetrics();
+      if (!m.advisor || !m.advisor.hasUnspent) return;
+      const targetPerDay = Math.max(0, round2(m.advisor.suggestedPerUnspentDay));
+      askConfirm(
+        'Reajustar presupuesto de días restantes',
+        `Se actualizará el presupuesto diario de los ${m.advisor.unspentCount} días sin gastos a ${fmtUsd(targetPerDay)}/día para equilibrar el presupuesto total del viaje. ¿Aplicar?`,
+        () => {
+          const unspentDates = new Set(m.daySummaries.filter((d) => d.countedUsd === 0).map((d) => d.date));
+          state.days.forEach((d) => {
+            if (unspentDates.has(d.date)) {
+              d.dailyBudgetUsd = targetPerDay;
+            }
+          });
+          saveState();
+          renderAll();
+          showToast(`Días restantes reajustados a ${fmtUsd(targetPerDay)}/día`, 'success');
+        }
+      );
+    });
+
+    document.getElementById('resumenDayFilter').addEventListener('change', () => renderResumenTab(computeMetrics()));
+    document.getElementById('btnQuickEditDays').addEventListener('click', () => {
+      document.querySelector('.nav-tab[data-tab="config"]').click();
+      const dayInput = document.getElementById('cfgDayCount');
+      dayInput.focus();
+      dayInput.select();
+    });
+
+    document.querySelectorAll('[data-cal-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentCalView = btn.dataset.calView;
+        if (currentCalView === 'month' && state.startDate) {
+          currentMonthIso = state.startDate.slice(0, 7);
+        }
+        renderWeeklyCalendarTab(computeMetrics());
+      });
+    });
+
+    document.getElementById('btnPrevWeek').addEventListener('click', () => {
+      if (currentCalView === 'day') {
+        currentDayIndex = Math.max(0, currentDayIndex - 1);
+      } else if (currentCalView === 'month') {
+        const [yr, mo] = currentMonthIso.split('-').map(Number);
+        const dt = new Date(yr, mo - 2, 1);
+        currentMonthIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      } else {
+        currentWeekIndex = Math.max(0, currentWeekIndex - 1);
+      }
+      renderWeeklyCalendarTab(computeMetrics());
+    });
+    document.getElementById('btnNextWeek').addEventListener('click', () => {
+      if (currentCalView === 'day') {
+        currentDayIndex = Math.min(Math.max(0, state.days.length - 1), currentDayIndex + 1);
+      } else if (currentCalView === 'month') {
+        const [yr, mo] = currentMonthIso.split('-').map(Number);
+        const dt = new Date(yr, mo, 1);
+        currentMonthIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      } else {
+        currentWeekIndex += 1;
+      }
+      renderWeeklyCalendarTab(computeMetrics());
+    });
+
+    ['filterSearch', 'filterCategory', 'filterStatus', 'filterCurrency', 'filterDay'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => renderActivitiesTab());
+      document.getElementById(id).addEventListener('change', () => renderActivitiesTab());
+    });
+
+    document.getElementById('convDate').addEventListener('change', syncConverterRateFromDate);
+    document.getElementById('convCurrency').addEventListener('change', syncConverterRateFromDate);
+    document.getElementById('convAmount').addEventListener('input', updateConverterResult);
+    document.getElementById('convRate').addEventListener('input', updateConverterResult);
+
+    document.getElementById('confirmDialogOk').addEventListener('click', () => {
+      closeModal('confirmDialogModal');
+      if (typeof pendingConfirmAction === 'function') {
+        const fn = pendingConfirmAction;
+        pendingConfirmAction = null;
+        fn();
+      }
+    });
+
+    // Delegación de acciones en tarjetas y tablas
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const date = btn.dataset.date;
+
+      if (action === 'edit-day') openDayModal(date);
+      else if (action === 'open-day-view') {
+        const idx = state.days.findIndex((d) => d.date === date);
+        if (idx >= 0) {
+          currentDayIndex = idx;
+          currentCalView = 'day';
+          renderWeeklyCalendarTab(computeMetrics());
+        }
+      }
+      else if (action === 'add-activity-date') openActivityModal(null, date);
+      else if (action === 'confirm-activity') openConfirmActivityModal(id);
+      else if (action === 'edit-activity') openActivityModal(id, null, null, 'edit');
+      else if (action === 'replace-activity') openActivityModal(id, null, null, 'replace');
+      else if (action === 'edit-activity-time') openActivityModal(id, null, 'time', 'edit');
+      else if (action === 'toggle-activity-status') {
+        const act = state.activities.find((a) => a.id === id);
+        if (!act) return;
+        act.status = act.status === 'confirmado' ? 'a_pagar' : 'confirmado';
+        saveState();
+        renderAll();
+        showToast(`Estado actualizado a "${statusLabel(act.status)}"`, 'success');
+      } else if (action === 'delete-activity') {
+        const act = state.activities.find((a) => a.id === id);
+        if (!act) return;
+        askConfirm('Eliminar actividad / reserva', `¿Eliminar "${act.title}" (${fmtUsd(act.amountUsd)})?`, () => {
+          state.activities = state.activities.filter((a) => a.id !== id);
+          saveState();
+          renderAll();
+          if (!document.getElementById('dayModal').classList.contains('hidden')) {
+            const currentDayDate = document.getElementById('dayEditDate').value;
+            if (currentDayDate) renderDayModalActivities(currentDayDate);
+          }
+          showToast('Actividad eliminada', 'warning');
+        });
+      } else if (action === 'edit-rate') {
+        openRateModal(id);
+      } else if (action === 'delete-rate') {
+        askConfirm('Eliminar cotización', '¿Eliminar esta cotización guardada? Las actividades existentes conservarán su monto en USD.', () => {
+          state.exchangeRates = state.exchangeRates.filter((r) => r.id !== id);
+          saveState();
+          renderAll();
+          showToast('Cotización eliminada', 'warning');
+        });
+      }
+    });
+
+    // Cambio directo de horario en actividades desde el itinerario o modal del día
+    document.addEventListener('change', (e) => {
+      const input = e.target.closest('input[data-action="inline-act-time"]');
+      if (!input) return;
+      const act = state.activities.find((a) => a.id === input.dataset.id);
+      if (!act) return;
+      act.time = input.value || '';
+      saveState();
+      renderAll();
+      if (!document.getElementById('dayModal').classList.contains('hidden')) {
+        const currentDayDate = document.getElementById('dayEditDate').value;
+        if (currentDayDate) renderDayModalActivities(currentDayDate);
+      }
+      showToast(act.time ? `Horario guardado (${act.time}) en el calendario` : 'Horario quitado', 'success');
+    });
+
+    document.getElementById('btnDayModalAddActivity').addEventListener('click', () => {
+      const dateIso = document.getElementById('dayEditDate').value;
+      closeModal('dayModal');
+      openActivityModal(null, dateIso, 'time', 'create');
+    });
+
+    // Listeners Modal Actividad / Reserva
+    document.getElementById('actCurrency').addEventListener('change', () => syncActivityCurrencyUi(true));
+    document.getElementById('actDate').addEventListener('change', () => syncActivityCurrencyUi(true));
+    document.getElementById('actAmount').addEventListener('input', updateActivityUsdPreview);
+    document.getElementById('actRate').addEventListener('input', updateActivityUsdPreview);
+
+    document.getElementById('activityForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('actId').value;
+      const mode = document.getElementById('actMode').value;
+      const category = document.getElementById('actCategory').value;
+      const status = document.getElementById('actStatus').value;
+      const title = document.getElementById('actTitle').value.trim();
+      const date = document.getElementById('actDate').value;
+      const time = document.getElementById('actTime').value;
+      const currency = document.getElementById('actCurrency').value;
+      const amount = Number(document.getElementById('actAmount').value || 0);
+      const exchangeRate = currency === 'USD' ? 1 : Number(document.getElementById('actRate').value || 1);
+      let notes = document.getElementById('actNotes').value.trim();
+
+      if (amount < 0 || !(exchangeRate > 0)) {
+        showToast('Ingresá un monto y cotización válidos', 'danger');
+        return;
+      }
+
+      const amountUsd = convertToUsd(amount, currency, exchangeRate);
+      if (currency !== 'USD' && document.getElementById('actSaveRate').checked) {
+        upsertRate(date, currency, exchangeRate);
+      }
+
+      if (!id) {
+        state.activities.push({
+          id: uid('act'),
+          date,
+          time,
+          category,
+          title,
+          currency,
+          amount,
+          exchangeRate,
+          amountUsd,
+          status,
+          notes
+        });
+        showToast('Actividad / reserva guardada', 'success');
+      } else {
+        const act = state.activities.find((a) => a.id === id);
+        if (act) {
+          if (mode === 'replace') {
+            const diff = round2(act.amountUsd - amountUsd);
+            const tag = diff > 0
+              ? `Tarifa reemplazada: antes ${fmtUsd(act.amountUsd)}, ahorro ${fmtUsd(diff)}`
+              : `Tarifa reemplazada: antes ${fmtUsd(act.amountUsd)}`;
+            notes = notes ? `${notes} · ${tag}` : tag;
+          }
+          act.category = category;
+          act.status = status;
+          act.title = title;
+          act.date = date;
+          act.time = time;
+          act.currency = currency;
+          act.amount = amount;
+          act.exchangeRate = exchangeRate;
+          act.amountUsd = amountUsd;
+          act.notes = notes;
+          showToast(mode === 'replace' ? 'Tarifa reemplazada correctamente' : 'Actividad actualizada', 'success');
+        }
+      }
+
+      saveState();
+      closeModal('activityModal');
+      renderAll();
+      if (!document.getElementById('dayModal').classList.contains('hidden')) {
+        const currentDayDate = document.getElementById('dayEditDate').value;
+        if (currentDayDate) renderDayModalActivities(currentDayDate);
+      }
+    });
+
+    // Listeners Confirmar Pago Real
+    document.getElementById('confCurrency').addEventListener('change', () => syncConfirmCurrencyUi(true));
+    document.getElementById('confDate').addEventListener('change', () => syncConfirmCurrencyUi(true));
+    document.getElementById('confAmount').addEventListener('input', () => syncConfirmCurrencyUi(false));
+    document.getElementById('confRate').addEventListener('input', () => syncConfirmCurrencyUi(false));
+
+    document.getElementById('confirmActivityForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const actId = document.getElementById('confActId').value;
+      const act = state.activities.find((a) => a.id === actId);
+      if (!act) return;
+
+      const date = document.getElementById('confDate').value;
+      const time = document.getElementById('confTime').value;
+      const currency = document.getElementById('confCurrency').value;
+      const amount = Number(document.getElementById('confAmount').value);
+      const exchangeRate = currency === 'USD' ? 1 : Number(document.getElementById('confRate').value);
+      const amountUsd = convertToUsd(amount, currency, exchangeRate);
+      let notes = document.getElementById('confNotes').value.trim();
+
+      if (!(amount > 0) || !(exchangeRate > 0)) {
+        showToast('Ingresá un monto y cotización válidos', 'danger');
+        return;
+      }
+
+      if (currency !== 'USD' && document.getElementById('confSaveRate').checked) {
+        upsertRate(date, currency, exchangeRate);
+      }
+
+      const prevOrig = fmtOrig(act.amount, act.currency);
+      const prevUsd = act.amountUsd;
+      if (Math.abs(prevUsd - amountUsd) > 0.01 || act.currency !== currency) {
+        const diffTag = `Pago confirmado (previo ${prevOrig} / ${fmtUsd(prevUsd)})`;
+        notes = notes ? `${notes} · ${diffTag}` : diffTag;
+      }
+
+      act.date = date;
+      act.time = time;
+      act.currency = currency;
+      act.amount = amount;
+      act.exchangeRate = exchangeRate;
+      act.amountUsd = amountUsd;
+      act.status = 'confirmado';
+      act.notes = notes;
+
+      saveState();
+      closeModal('confirmActivityModal');
+      renderAll();
+      if (!document.getElementById('dayModal').classList.contains('hidden')) {
+        const currentDayDate = document.getElementById('dayEditDate').value;
+        if (currentDayDate) renderDayModalActivities(currentDayDate);
+      }
+      showToast(`Pago confirmado: ${fmtUsd(amountUsd)}`, 'success');
+    });
+
+    // Modal Cotización del día
+    document.getElementById('rateCurrency').addEventListener('change', updateRateModalHints);
+    document.getElementById('rateValue').addEventListener('input', updateRateModalHints);
+
+    document.getElementById('rateForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('rateEditKey').value;
+      const date = document.getElementById('rateDate').value;
+      const currency = document.getElementById('rateCurrency').value;
+      const ratePerUsd = Number(document.getElementById('rateValue').value);
+      const recalc = document.getElementById('rateRecalculate').checked;
+
+      if (!(ratePerUsd > 0)) {
+        showToast('La cotización debe ser mayor a 0', 'danger');
+        return;
+      }
+
+      if (editId) {
+        const existing = state.exchangeRates.find((r) => r.id === editId);
+        if (existing) {
+          existing.date = date;
+          existing.currency = currency;
+          existing.ratePerUsd = ratePerUsd;
+        }
+      } else {
+        upsertRate(date, currency, ratePerUsd);
+      }
+
+      if (recalc) {
+        state.activities.forEach((act) => {
+          if (act.date === date && act.currency === currency) {
+            act.exchangeRate = ratePerUsd;
+            act.amountUsd = convertToUsd(act.amount, currency, ratePerUsd);
+          }
+        });
+      }
+
+      saveState();
+      closeModal('rateModal');
+      renderAll();
+      showToast('Cotización guardada', 'success');
+    });
+
+    // Modal Día
+    document.getElementById('dayForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dateIso = document.getElementById('dayEditDate').value;
+      const day = state.days.find((d) => d.date === dateIso);
+      if (!day) return;
+      day.city = document.getElementById('dayCity').value.trim();
+      day.dailyBudgetUsd = round2(Number(document.getElementById('dayBudgetInput').value || 0));
+      day.notes = document.getElementById('dayNotesInput').value.trim();
+
+      saveState();
+      closeModal('dayModal');
+      renderAll();
+      showToast(`Día ${day.dayNumber} actualizado`, 'success');
+    });
+
+    // Guardar presupuesto por categoría
+    document.getElementById('categoryBudgetsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.categoryBudgets) state.categoryBudgets = {};
+      document.querySelectorAll('input[data-cat-budget]').forEach((inp) => {
+        const catId = inp.dataset.catBudget;
+        state.categoryBudgets[catId] = round2(Math.max(0, Number(inp.value || 0)));
+      });
+      saveState();
+      renderAll();
+      showToast('Presupuesto por categoría guardado', 'success');
+    });
+
+    // Configuración del viaje y sincronización de cantidad de días
+    document.getElementById('cfgBudgetMode').addEventListener('change', updateConfigBudgetLabel);
+
+    document.getElementById('cfgDayCount').addEventListener('input', () => {
+      const start = document.getElementById('cfgStartDate').value;
+      const count = parseInt(document.getElementById('cfgDayCount').value, 10);
+      if (start && count >= 1 && count <= 365) {
+        document.getElementById('cfgEndDate').value = addDaysIso(start, count - 1);
+      }
+    });
+
+    document.getElementById('cfgStartDate').addEventListener('change', () => {
+      const start = document.getElementById('cfgStartDate').value;
+      const count = Math.max(1, Math.min(365, parseInt(document.getElementById('cfgDayCount').value, 10) || state.days.length || 1));
+      if (start) {
+        document.getElementById('cfgEndDate').value = addDaysIso(start, count - 1);
+      }
+    });
+
+    document.getElementById('cfgEndDate').addEventListener('change', () => {
+      const start = document.getElementById('cfgStartDate').value;
+      const end = document.getElementById('cfgEndDate').value;
+      if (start && end && end >= start) {
+        document.getElementById('cfgDayCount').value = Math.min(365, diffDaysInclusive(start, end));
+      }
+    });
+
+    function commitTripRangeChange(params) {
+      const { tripName, startDate, endDate, budgetMode, budgetValue, shouldOverwriteDays, removeOutOfRange } = params;
+      const existingMap = {};
+      state.days.forEach((d) => {
+        existingMap[d.date] = shouldOverwriteDays ? { city: d.city, notes: d.notes } : d;
+      });
+
+      const tempDays = buildDaysRange(startDate, endDate, 0, null);
+      const numDays = Math.max(1, tempDays.length);
+      const dailyBase = budgetMode === 'total' ? round2(budgetValue / numDays) : round2(budgetValue);
+
+      state.tripName = tripName;
+      state.startDate = startDate;
+      state.endDate = endDate;
+      state.budgetMode = budgetMode;
+      state.defaultDailyBudgetUsd = dailyBase;
+      state.days = buildDaysRange(startDate, endDate, dailyBase, existingMap);
+
+      if (shouldOverwriteDays && budgetMode === 'total' && state.days.length > 0) {
+        const sumSoFar = round2(dailyBase * (state.days.length - 1));
+        state.days[state.days.length - 1].dailyBudgetUsd = round2(Math.max(0, budgetValue - sumSoFar));
+      }
+
+      if (removeOutOfRange) {
+        const validDates = new Set(state.days.map((d) => d.date));
+        state.activities = state.activities.filter((act) => validDates.has(act.date));
+      }
+
+      document.getElementById('cfgResetDailyBudgets').checked = false;
+      currentWeekIndex = 0;
+      saveState();
+      renderAll();
+      showToast(`Itinerario actualizado (${state.days.length} días)`, 'success');
+    }
+
+    document.getElementById('btnAddDay').addEventListener('click', () => {
+      if (state.days.length >= 365) {
+        showToast('Máximo de 365 días alcanzado', 'warning');
+        return;
+      }
+      const nextEnd = addDaysIso(state.endDate, 1);
+      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+      commitTripRangeChange({
+        tripName: state.tripName,
+        startDate: state.startDate,
+        endDate: nextEnd,
+        budgetMode: state.budgetMode,
+        budgetValue: state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd,
+        shouldOverwriteDays: false,
+        removeOutOfRange: false
+      });
+    });
+
+    document.getElementById('btnRemoveDay').addEventListener('click', () => {
+      if (state.days.length <= 1) {
+        showToast('El viaje debe tener al menos 1 día', 'warning');
+        return;
+      }
+      const removedDate = state.endDate;
+      const nextEnd = addDaysIso(state.endDate, -1);
+      const orphanAct = state.activities.filter((a) => a.date === removedDate).length;
+      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+
+      const apply = (removeOrphans) =>
+        commitTripRangeChange({
+          tripName: state.tripName,
+          startDate: state.startDate,
+          endDate: nextEnd,
+          budgetMode: state.budgetMode,
+          budgetValue: state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd,
+          shouldOverwriteDays: false,
+          removeOutOfRange: removeOrphans
+        });
+
+      if (orphanAct > 0) {
+        askConfirm(
+          'Quitar último día del itinerario',
+          `El día ${removedDate} tiene ${orphanAct} actividad(es) o reserva(s). ¿Querés quitar ese día y eliminar sus registros asociados?`,
+          () => apply(true)
+        );
+      } else {
+        apply(false);
+      }
+    });
+
+    document.getElementById('tripConfigForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const tripName = document.getElementById('cfgTripName').value.trim() || 'Mi Viaje';
+      const startDate = document.getElementById('cfgStartDate').value;
+      const dayCount = parseInt(document.getElementById('cfgDayCount').value, 10);
+      let endDate = document.getElementById('cfgEndDate').value;
+      const budgetMode = document.getElementById('cfgBudgetMode').value;
+      const budgetValue = Number(document.getElementById('cfgBudgetValue').value || 0);
+      const resetAllDays = document.getElementById('cfgResetDailyBudgets').checked;
+
+      if (startDate && dayCount >= 1 && dayCount <= 365) {
+        const expectedEnd = addDaysIso(startDate, dayCount - 1);
+        if (!endDate || diffDaysInclusive(startDate, endDate) !== dayCount) {
+          endDate = expectedEnd;
+        }
+      }
+
+      if (!startDate || !endDate || endDate < startDate) {
+        showToast('La fecha de fin debe ser igual o posterior al inicio', 'danger');
+        return;
+      }
+
+      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+      const prevBudgetVal = state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd;
+      const budgetChanged = Math.abs(budgetValue - prevBudgetVal) > 0.01 || budgetMode !== state.budgetMode;
+      const shouldOverwriteDays = resetAllDays || budgetChanged;
+
+      const outAct = state.activities.filter((x) => x.date < startDate || x.date > endDate).length;
+
+      const payload = {
+        tripName,
+        startDate,
+        endDate,
+        budgetMode,
+        budgetValue,
+        shouldOverwriteDays,
+        removeOutOfRange: false
+      };
+
+      if (outAct > 0) {
+        askConfirm(
+          'Registros fuera del nuevo rango de fechas',
+          `Al cambiar la cantidad de días (${startDate} al ${endDate}), quedan ${outAct} actividad(es) o reserva(s) fuera del rango. ¿Querés eliminarlas junto con los días quitados?`,
+          () => commitTripRangeChange({ ...payload, removeOutOfRange: true })
+        );
+      } else {
+        commitTripRangeChange(payload);
+      }
+    });
+
+    // Cierre y PDF
+    document.getElementById('btnToggleTripClosed').addEventListener('click', () => {
+      state.isClosed = !state.isClosed;
+      state.closedAt = state.isClosed ? new Date().toISOString() : null;
+      saveState();
+      renderAll();
+      showToast(state.isClosed ? 'Viaje marcado como cerrado' : 'Viaje reabierto', 'success');
+    });
+
+    document.getElementById('btnDownloadPdf').addEventListener('click', () => {
+      const m = computeMetrics();
+      const fileName = window.ViajePdf.generateTripPdf(state, m);
+      showToast(`PDF descargado: ${fileName}`, 'success');
+    });
+
+    document.getElementById('btnPrintPdf').addEventListener('click', () => {
+      renderClosurePreview(computeMetrics());
+      window.print();
+    });
+  }
+
+  // ---------- INIT ----------
+  bindEvents();
+  renderAll();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+})();
