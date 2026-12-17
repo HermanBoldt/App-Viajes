@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-17T18:26:14.142Z",
+  "exportedAt": "2026-12-17T22:55:18.754Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -345,7 +345,7 @@
         "id": "rate-mxg7t8wz-6oc4",
         "date": "2026-12-23",
         "currency": "ARS",
-        "ratePerUsd": 1645
+        "ratePerUsd": 1640
       },
       {
         "id": "rate-mxhkvvfw-l1kc",
@@ -1051,6 +1051,19 @@
         "exchangeRate": 1,
         "amountUsd": 80.28,
         "status": "confirmado",
+        "notes": ""
+      },
+      {
+        "id": "act-mxs5qjqe-h22f",
+        "date": "2026-12-23",
+        "time": "11:00",
+        "category": "Actividades",
+        "title": "Museo Frida",
+        "currency": "ARS",
+        "amount": 28000,
+        "exchangeRate": 1640,
+        "amountUsd": 17.07,
+        "status": "estimado",
         "notes": ""
       }
     ]
