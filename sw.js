@@ -1,4 +1,4 @@
-const CACHE_NAME = 'viajecontrol-v2';
+const CACHE_NAME = 'viajecontrol-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -41,6 +41,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

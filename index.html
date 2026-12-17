@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -712,16 +712,17 @@
           <div class="form-stack" style="gap:8px;">
             <div class="form-group">
               <label for="cloudGithubUrl">URL del archivo JSON en GitHub</label>
-              <input type="url" id="cloudGithubUrl" class="input" placeholder="https://github.com/HermanBoldt/App-Viajes/blob/main/viaje-db.json" />
+              <input type="url" id="cloudGithubUrl" class="input" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://github.com/HermanBoldt/App-Viajes/blob/main/viaje-db.json" />
             </div>
             <div class="form-group">
               <label for="cloudGithubToken">Token personal de GitHub (necesario para guardar cambios)</label>
-              <input type="password" id="cloudGithubToken" class="input" placeholder="github_pat_... o ghp_..." />
+              <input type="password" id="cloudGithubToken" class="input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_... o ghp_..." />
               <small class="help-text">Se guarda solo en este dispositivo. Si ya vinculaste esta URL, al pulsar <strong>💾 Guardar backup</strong> se actualizará directo en GitHub.</small>
             </div>
             <div style="display:flex;justify-content:flex-end;">
               <button type="button" class="btn btn-sm btn-primary" id="btnLoadFromGithub">☁️ Cargar y vincular desde GitHub</button>
             </div>
+            <div id="cloudStatusBox" class="cloud-status hidden" role="status" aria-live="polite"></div>
           </div>
         </div>
 
@@ -773,8 +774,8 @@
   <!-- TOAST -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="seed.js"></script>
-  <script src="pdf-export.js"></script>
-  <script src="app.js"></script>
+  <script src="seed.js?v=4"></script>
+  <script src="pdf-export.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

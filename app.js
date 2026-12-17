@@ -2,6 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = 'viaje_control_state_v1';
+  const CLOUD_CONFIG_KEY = 'viaje_control_cloud_v1';
   const {
     CATEGORIES,
     CURRENCIES,
@@ -25,6 +26,40 @@
   let currentMonthIso = state.startDate ? state.startDate.slice(0, 7) : toIsoDate(new Date()).slice(0, 7);
   let pendingConfirmAction = null;
   let pendingBackupState = null;
+  let pendingCloudConfig = null;
+  let cloudConfig = loadCloudConfig();
+
+  function loadCloudConfig() {
+    try {
+      const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveCloudConfig(cfg) {
+    cloudConfig = cfg;
+    try {
+      if (cfg) localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cfg));
+      else localStorage.removeItem(CLOUD_CONFIG_KEY);
+    } catch (e) {
+      console.error('Error guardando config nube:', e);
+    }
+    renderCloudBadge();
+  }
+
+  function renderCloudBadge() {
+    const badge = document.getElementById('cloudSyncBadge');
+    if (!badge) return;
+    if (cloudConfig && cloudConfig.owner && cloudConfig.repo) {
+      badge.classList.remove('hidden');
+      badge.textContent = `☁️ ${cloudConfig.repo}/${cloudConfig.path}`;
+      badge.title = `Sincronizado con GitHub (${cloudConfig.owner}/${cloudConfig.repo} · rama ${cloudConfig.branch})`;
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
 
   // ---------- PERSISTENCIA Y MIGRACIÓN ----------
   function loadState() {
@@ -1733,6 +1768,7 @@
 
     function resetBackupModal() {
       pendingBackupState = null;
+      pendingCloudConfig = null;
       document.getElementById('backupFileInput').value = '';
       document.getElementById('backupPasteInput').value = '';
       document.getElementById('backupErrorBox').classList.add('hidden');
@@ -1740,6 +1776,216 @@
       document.getElementById('backupPreviewBox').classList.add('hidden');
       document.getElementById('backupPreviewBox').innerHTML = '';
       document.getElementById('btnConfirmRestoreBackup').disabled = true;
+
+      document.getElementById('cloudGithubUrl').value = cloudConfig ? cloudConfig.url || '' : '';
+      document.getElementById('cloudGithubToken').value = cloudConfig ? cloudConfig.token || '' : '';
+      document.getElementById('btnDisconnectCloud').classList.toggle('hidden', !cloudConfig);
+      const statusBox = document.getElementById('cloudStatusBox');
+      statusBox.className = 'cloud-status hidden';
+      statusBox.textContent = '';
+    }
+
+    // iOS/Safari suele agregar caracteres invisibles al copiar y pegar (espacios de ancho cero,
+    // marcas de dirección, saltos de línea). Rompen la URL y hacen que Safari rechace el token.
+    function stripInvisible(str) {
+      return String(str || '').replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, '');
+    }
+
+    function sanitizeToken(raw) {
+      return stripInvisible(raw)
+        .trim()
+        .replace(/^(bearer|token)\s+/i, '')
+        .replace(/[^\x21-\x7E]/g, '');
+    }
+
+    function safeDecode(segment) {
+      try {
+        return decodeURIComponent(segment);
+      } catch (e) {
+        return segment;
+      }
+    }
+
+    // Acepta rutas guardadas con o sin codificar (ej: "App Viajes/db.json" o "App%20Viajes/db.json")
+    function encodeGithubPath(path) {
+      return String(path || '')
+        .split('/')
+        .filter(Boolean)
+        .map((seg) => encodeURIComponent(safeDecode(seg)))
+        .join('/');
+    }
+
+    function githubContentsApiUrl(info) {
+      return `https://api.github.com/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/contents/${encodeGithubPath(info.path)}`;
+    }
+
+    function githubRawUrl(info) {
+      return `https://raw.githubusercontent.com/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/${encodeURIComponent(info.branch)}/${encodeGithubPath(info.path)}`;
+    }
+
+    function githubBlobUrl(info) {
+      return `https://github.com/${info.owner}/${info.repo}/blob/${info.branch}/${encodeGithubPath(info.path)}`;
+    }
+
+    function parseGithubUrl(rawUrl) {
+      let clean = stripInvisible(rawUrl).trim();
+      if (!clean) return null;
+      // Sin protocolo (ej: "github.com/usuario/repo/blob/main/db.json")
+      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(clean)) clean = `https://${clean.replace(/^\/+/, '')}`;
+
+      let u;
+      try {
+        u = new URL(clean);
+      } catch (e) {
+        return null;
+      }
+
+      const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+      const parts = u.pathname.split('/').filter(Boolean).map(safeDecode);
+
+      // Los enlaces "Raw" actuales de GitHub usan ".../refs/heads/main/archivo.json"
+      const splitRef = (rest) => {
+        if (rest[0] === 'refs' && (rest[1] === 'heads' || rest[1] === 'tags') && rest.length > 3) {
+          return { branch: rest[2], path: rest.slice(3) };
+        }
+        return { branch: rest[0], path: rest.slice(1) };
+      };
+
+      let owner;
+      let repo;
+      let ref;
+      if (host === 'github.com') {
+        // https://github.com/usuario/repo/blob/main/archivo.json  (o /raw/)
+        if (parts.length < 5 || (parts[2] !== 'blob' && parts[2] !== 'raw')) return null;
+        owner = parts[0];
+        repo = parts[1];
+        ref = splitRef(parts.slice(3));
+      } else if (host === 'raw.githubusercontent.com') {
+        if (parts.length < 4) return null;
+        owner = parts[0];
+        repo = parts[1];
+        ref = splitRef(parts.slice(2));
+      } else if (host === 'api.github.com') {
+        if (parts[0] !== 'repos' || parts[3] !== 'contents' || parts.length < 5) return null;
+        owner = parts[1];
+        repo = parts[2];
+        ref = { branch: u.searchParams.get('ref') || 'main', path: parts.slice(4) };
+      } else {
+        return null;
+      }
+
+      if (!owner || !repo || !ref.branch || ref.path.length === 0) return null;
+      return { owner, repo: repo.replace(/\.git$/i, ''), branch: ref.branch, path: ref.path.join('/') };
+    }
+
+    const GITHUB_NETWORK_ERROR =
+      'No se pudo conectar con GitHub. Revisá tu conexión a internet y, si usás un bloqueador de contenido o VPN en el iPhone, probá desactivarlo.';
+
+    function describeGithubHttpError(status, hasToken, apiMessage) {
+      if (status === 401) {
+        return 'GitHub rechazó el token (HTTP 401). Revisá que esté completo, sin espacios, y que no esté vencido.';
+      }
+      if (status === 403) {
+        if (/rate limit/i.test(apiMessage || '')) {
+          return 'GitHub limitó las consultas (HTTP 403). Ingresá tu token o probá de nuevo en unos minutos.';
+        }
+        return 'El token no tiene permiso sobre ese repositorio (HTTP 403). Dale acceso de lectura y escritura a "Contents".';
+      }
+      if (status === 404) {
+        return hasToken
+          ? 'No se encontró el archivo (HTTP 404). Revisá la URL, la rama y que el token tenga acceso a ese repositorio.'
+          : 'No se encontró el archivo (HTTP 404). Revisá la URL; si el repositorio es privado, ingresá también tu token.';
+      }
+      return `GitHub respondió con un error (HTTP ${status}). Verificá la URL o el token.`;
+    }
+
+    async function githubFetch(url, options) {
+      try {
+        return await fetch(url, options);
+      } catch (e) {
+        // Safari reporta cualquier fallo de red como "Load failed", sin más detalle
+        throw new Error(GITHUB_NETWORK_ERROR);
+      }
+    }
+
+    function utf8ToBase64(str) {
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function base64ToUtf8(b64) {
+      return decodeURIComponent(escape(atob(String(b64 || '').replace(/\s+/g, ''))));
+    }
+
+    async function fetchGithubFile(info, token) {
+      const headers = { Accept: 'application/vnd.github+json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const apiUrl = `${githubContentsApiUrl(info)}?ref=${encodeURIComponent(info.branch)}&t=${Date.now()}`;
+
+      let res = null;
+      try {
+        res = await fetch(apiUrl, { headers });
+      } catch (e) {
+        res = null; // error de red ("Load failed" en Safari): se intenta por raw más abajo
+      }
+
+      if (res && res.ok) {
+        const data = await res.json().catch(() => null);
+        if (Array.isArray(data)) {
+          throw new Error('La URL apunta a una carpeta, no a un archivo. Abrí el archivo .json en GitHub y copiá esa URL.');
+        }
+        if (data && data.content) return base64ToUtf8(data.content);
+        // Archivos de más de 1 MB: la API no incluye el contenido, pero sí un enlace de descarga
+        if (data && data.download_url) {
+          const dl = await fetch(data.download_url).catch(() => null);
+          if (dl && dl.ok) return await dl.text();
+        }
+      }
+
+      // Repositorios públicos: alternativa sin token por raw.githubusercontent.com
+      if (!token || !res) {
+        const rawRes = await fetch(`${githubRawUrl(info)}?t=${Date.now()}`).catch(() => null);
+        if (rawRes && rawRes.ok) return await rawRes.text();
+      }
+
+      if (!res) throw new Error(GITHUB_NETWORK_ERROR);
+      const errData = res.ok ? null : await res.json().catch(() => null);
+      throw new Error(describeGithubHttpError(res.status, Boolean(token), errData && errData.message));
+    }
+
+    async function pushGithubFile(cfg, jsonStr) {
+      const headers = {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${sanitizeToken(cfg.token)}`,
+        'Content-Type': 'application/json'
+      };
+      const apiBase = githubContentsApiUrl(cfg);
+
+      let sha = null;
+      const getRes = await githubFetch(`${apiBase}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers });
+      if (getRes.ok) {
+        const existing = await getRes.json();
+        sha = existing.sha || null;
+      } else if (getRes.status !== 404) {
+        const errData = await getRes.json().catch(() => null);
+        throw new Error(describeGithubHttpError(getRes.status, true, errData && errData.message));
+      }
+
+      const body = {
+        message: `Actualizar backup ViajeControl (${toIsoDate(new Date())})`,
+        content: utf8ToBase64(jsonStr),
+        branch: cfg.branch
+      };
+      if (sha) body.sha = sha;
+
+      const putRes = await githubFetch(apiBase, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(body)
+      });
+      if (!putRes.ok) {
+        const errData = await putRes.json().catch(() => ({}));
+        throw new Error(errData.message || `Error al guardar en GitHub (HTTP ${putRes.status})`);
+      }
     }
 
     function parseAndPreviewBackup(rawText) {
@@ -1781,9 +2027,35 @@
       }
     }
 
-    document.getElementById('btnExportBackup').addEventListener('click', () => {
+    document.getElementById('btnExportBackup').addEventListener('click', async () => {
       const payload = buildBackupPayload();
       const jsonStr = JSON.stringify(payload, null, 2);
+
+      if (cloudConfig && cloudConfig.owner && cloudConfig.repo) {
+        if (!cloudConfig.token) {
+          resetBackupModal();
+          openModal('backupModal');
+          document.getElementById('cloudGithubToken').focus();
+          showToast('Ingresá tu token de GitHub para poder guardar cambios en la nube', 'warning');
+          return;
+        }
+        const btn = document.getElementById('btnExportBackup');
+        const prevText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ Sincronizando...';
+        try {
+          await pushGithubFile(cloudConfig, jsonStr);
+          saveCloudConfig({ ...cloudConfig, lastSyncAt: new Date().toISOString() });
+          showToast(`☁️ Backup sincronizado en GitHub (${cloudConfig.path})`, 'success');
+        } catch (err) {
+          showToast(`Error al sincronizar: ${err.message}`, 'danger');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+        return;
+      }
+
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const slug = (state.tripName || 'viaje')
         .toLowerCase()
@@ -1801,6 +2073,93 @@
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 3000);
       showToast(`Backup guardado: ${fileName}`, 'success');
+    });
+
+    // Mensaje junto al botón de GitHub: en el iPhone los cuadros del final del modal quedan fuera de la pantalla
+    function setCloudStatus(type, message) {
+      const box = document.getElementById('cloudStatusBox');
+      if (!message) {
+        box.className = 'cloud-status hidden';
+        box.textContent = '';
+        return;
+      }
+      box.className = `cloud-status cloud-status-${type}`;
+      box.textContent = message;
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    document.getElementById('btnLoadFromGithub').addEventListener('click', async () => {
+      const btn = document.getElementById('btnLoadFromGithub');
+      if (btn.disabled) return;
+
+      const urlInput = document.getElementById('cloudGithubUrl');
+      const tokenInput = document.getElementById('cloudGithubToken');
+      const errBox = document.getElementById('backupErrorBox');
+      const prevBox = document.getElementById('backupPreviewBox');
+
+      // Cierra el teclado del iPhone para que el resultado quede a la vista
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+
+      errBox.classList.add('hidden');
+      prevBox.classList.add('hidden');
+      document.getElementById('btnConfirmRestoreBackup').disabled = true;
+      pendingBackupState = null;
+      pendingCloudConfig = null;
+
+      const token = sanitizeToken(tokenInput.value);
+      tokenInput.value = token;
+
+      const parsed = parseGithubUrl(urlInput.value);
+      if (!parsed) {
+        const msg = urlInput.value.trim()
+          ? 'URL de GitHub no válida. Abrí el archivo .json en GitHub y copiá su enlace, por ejemplo: https://github.com/usuario/repo/blob/main/viaje-db.json'
+          : 'Pegá primero la URL del archivo .json en GitHub.';
+        setCloudStatus('error', msg);
+        showToast(msg, 'danger');
+        return;
+      }
+
+      const url = githubBlobUrl(parsed);
+      urlInput.value = url;
+
+      btn.disabled = true;
+      btn.textContent = '⏳ Cargando...';
+      setCloudStatus('loading', `Conectando con GitHub (${parsed.owner}/${parsed.repo})...`);
+      try {
+        const text = await fetchGithubFile(parsed, token);
+        parseAndPreviewBackup(text);
+        if (pendingBackupState) {
+          pendingCloudConfig = {
+            provider: 'github',
+            url,
+            owner: parsed.owner,
+            repo: parsed.repo,
+            branch: parsed.branch,
+            path: parsed.path,
+            token
+          };
+          setCloudStatus('success', '✓ Archivo encontrado. Revisá el resumen de abajo y tocá "Restaurar datos del backup" para aplicarlo y dejarlo vinculado.');
+          prevBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          showToast('Respaldo cargado. Tocá "Restaurar datos del backup" para aplicar.', 'success');
+        } else {
+          const msg = errBox.textContent || 'El archivo de GitHub no es un backup válido de ViajeControl.';
+          setCloudStatus('error', msg);
+          showToast(msg, 'danger');
+        }
+      } catch (err) {
+        const msg = (err && err.message) || GITHUB_NETWORK_ERROR;
+        setCloudStatus('error', msg);
+        showToast(msg, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '☁️ Cargar y vincular desde GitHub';
+      }
+    });
+
+    document.getElementById('btnDisconnectCloud').addEventListener('click', () => {
+      saveCloudConfig(null);
+      resetBackupModal();
+      showToast('Base de datos de GitHub desvinculada. Ahora trabaja en modo local.', 'warning');
     });
 
     document.getElementById('btnImportBackup').addEventListener('click', () => {
@@ -1846,11 +2205,18 @@
       if (!pendingBackupState) return;
       state = pendingBackupState;
       pendingBackupState = null;
+      if (pendingCloudConfig) {
+        saveCloudConfig(pendingCloudConfig);
+        pendingCloudConfig = null;
+      }
       currentWeekIndex = 0;
       saveState();
       renderAll();
       closeModal('backupModal');
-      showToast(`Backup restaurado: ${state.tripName}`, 'success');
+      showToast(
+        cloudConfig ? `Backup restaurado y vinculado a GitHub: ${state.tripName}` : `Backup restaurado: ${state.tripName}`,
+        'success'
+      );
     });
 
     document.getElementById('btnRestoreDemo').addEventListener('click', () => {
@@ -2438,6 +2804,7 @@
   // ---------- INIT ----------
   bindEvents();
   renderAll();
+  renderCloudBadge();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
