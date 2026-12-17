@@ -3,6 +3,16 @@
 
   const STORAGE_KEY = 'viaje_control_state_v1';
   const CLOUD_CONFIG_KEY = 'viaje_control_cloud_v1';
+  const SYNC_BASE_KEY = 'viaje_control_sync_base_v1';
+  const SYNC_PUSH_DELAY_MS = 1500; // espera tras el último cambio antes de subirlo
+  const SYNC_POLL_MS = 60000; // con la app abierta, busca cambios de otros dispositivos cada minuto
+  const SYNC_MIN_PULL_GAP_MS = 15000;
+  let syncTimer = null;
+  let syncRunning = null;
+  let syncQueued = false;
+  let syncStatus = 'idle';
+  let syncMessage = '';
+  let lastPullAt = 0;
   const {
     CATEGORIES,
     CURRENCIES,
@@ -27,6 +37,7 @@
   let pendingConfirmAction = null;
   let pendingBackupState = null;
   let pendingCloudConfig = null;
+  let pendingCloudSha = null;
   let cloudConfig = loadCloudConfig();
 
   function loadCloudConfig() {
@@ -52,13 +63,532 @@
   function renderCloudBadge() {
     const badge = document.getElementById('cloudSyncBadge');
     if (!badge) return;
-    if (cloudConfig && cloudConfig.owner && cloudConfig.repo) {
-      badge.classList.remove('hidden');
-      badge.textContent = `☁️ ${cloudConfig.repo}/${cloudConfig.path}`;
-      badge.title = `Sincronizado con GitHub (${cloudConfig.owner}/${cloudConfig.repo} · rama ${cloudConfig.branch})`;
-    } else {
+    if (!isCloudLinked()) {
       badge.classList.add('hidden');
+      return;
     }
+    const labels = {
+      idle: '☁️ GitHub',
+      pending: '☁️ Guardando…',
+      syncing: '⏳ Sincronizando…',
+      ok: '☁️ Sincronizado',
+      readonly: '☁️ Solo lectura',
+      offline: '⚠️ Sin conexión',
+      error: '⚠️ Sin sincronizar'
+    };
+    badge.classList.remove('hidden');
+    badge.textContent = labels[syncStatus] || labels.idle;
+    badge.classList.toggle('status-sync-warn', ['readonly', 'offline', 'error'].includes(syncStatus));
+    const last = cloudConfig.lastSyncAt ? new Date(cloudConfig.lastSyncAt).toLocaleString('es-AR') : 'todavía no';
+    badge.title =
+      `GitHub: ${cloudConfig.owner}/${cloudConfig.repo} · ${safeDecode(cloudConfig.path)} (rama ${cloudConfig.branch})\n` +
+      `Última sincronización: ${last}` +
+      (syncMessage ? `\n${syncMessage}` : '') +
+      '\nTocá para sincronizar ahora.';
+  }
+
+  // ---------- GITHUB: URL, TOKEN Y API ----------
+  // iOS/Safari suele agregar caracteres invisibles al copiar y pegar (espacios de ancho cero,
+  // marcas de dirección, saltos de línea). Rompen la URL y hacen que Safari rechace el token.
+  function stripInvisible(str) {
+    return String(str || '').replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, '');
+  }
+
+  function sanitizeToken(raw) {
+    return stripInvisible(raw)
+      .trim()
+      .replace(/^(bearer|token)\s+/i, '')
+      .replace(/[^\x21-\x7E]/g, '');
+  }
+
+  function safeDecode(segment) {
+    try {
+      return decodeURIComponent(segment);
+    } catch (e) {
+      return segment;
+    }
+  }
+
+  // Acepta rutas guardadas con o sin codificar (ej: "App Viajes/db.json" o "App%20Viajes/db.json")
+  function encodeGithubPath(path) {
+    return String(path || '')
+      .split('/')
+      .filter(Boolean)
+      .map((seg) => encodeURIComponent(safeDecode(seg)))
+      .join('/');
+  }
+
+  function githubContentsApiUrl(info) {
+    return `https://api.github.com/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/contents/${encodeGithubPath(info.path)}`;
+  }
+
+  function githubRawUrl(info) {
+    return `https://raw.githubusercontent.com/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/${encodeURIComponent(info.branch)}/${encodeGithubPath(info.path)}`;
+  }
+
+  function githubBlobUrl(info) {
+    return `https://github.com/${info.owner}/${info.repo}/blob/${info.branch}/${encodeGithubPath(info.path)}`;
+  }
+
+  function parseGithubUrl(rawUrl) {
+    let clean = stripInvisible(rawUrl).trim();
+    if (!clean) return null;
+    // Sin protocolo (ej: "github.com/usuario/repo/blob/main/db.json")
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(clean)) clean = `https://${clean.replace(/^\/+/, '')}`;
+
+    let u;
+    try {
+      u = new URL(clean);
+    } catch (e) {
+      return null;
+    }
+
+    const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
+    const parts = u.pathname.split('/').filter(Boolean).map(safeDecode);
+
+    // Los enlaces "Raw" actuales de GitHub usan ".../refs/heads/main/archivo.json"
+    const splitRef = (rest) => {
+      if (rest[0] === 'refs' && (rest[1] === 'heads' || rest[1] === 'tags') && rest.length > 3) {
+        return { branch: rest[2], path: rest.slice(3) };
+      }
+      return { branch: rest[0], path: rest.slice(1) };
+    };
+
+    let owner;
+    let repo;
+    let ref;
+    if (host === 'github.com') {
+      // https://github.com/usuario/repo/blob/main/archivo.json  (o /raw/)
+      if (parts.length < 5 || (parts[2] !== 'blob' && parts[2] !== 'raw')) return null;
+      owner = parts[0];
+      repo = parts[1];
+      ref = splitRef(parts.slice(3));
+    } else if (host === 'raw.githubusercontent.com') {
+      if (parts.length < 4) return null;
+      owner = parts[0];
+      repo = parts[1];
+      ref = splitRef(parts.slice(2));
+    } else if (host === 'api.github.com') {
+      if (parts[0] !== 'repos' || parts[3] !== 'contents' || parts.length < 5) return null;
+      owner = parts[1];
+      repo = parts[2];
+      ref = { branch: u.searchParams.get('ref') || 'main', path: parts.slice(4) };
+    } else {
+      return null;
+    }
+
+    if (!owner || !repo || !ref.branch || ref.path.length === 0) return null;
+    return { owner, repo: repo.replace(/\.git$/i, ''), branch: ref.branch, path: ref.path.join('/') };
+  }
+
+  const GITHUB_NETWORK_ERROR =
+    'No se pudo conectar con GitHub. Revisá tu conexión a internet y, si usás un bloqueador de contenido o VPN en el iPhone, probá desactivarlo.';
+
+  function describeGithubHttpError(status, hasToken, apiMessage) {
+    if (status === 401) {
+      return 'GitHub rechazó el token (HTTP 401). Revisá que esté completo, sin espacios, y que no esté vencido.';
+    }
+    if (status === 403) {
+      if (/rate limit/i.test(apiMessage || '')) {
+        return 'GitHub limitó las consultas (HTTP 403). Ingresá tu token o probá de nuevo en unos minutos.';
+      }
+      return 'El token no tiene permiso sobre ese repositorio (HTTP 403). Dale acceso de lectura y escritura a "Contents".';
+    }
+    if (status === 404) {
+      return hasToken
+        ? 'No se encontró el archivo (HTTP 404). Revisá la URL, la rama y que el token tenga acceso a ese repositorio.'
+        : 'No se encontró el archivo (HTTP 404). Revisá la URL; si el repositorio es privado, ingresá también tu token.';
+    }
+    return `GitHub respondió con un error (HTTP ${status}). Verificá la URL o el token.`;
+  }
+
+  async function githubFetch(url, options) {
+    try {
+      return await fetch(url, options);
+    } catch (e) {
+      // Safari reporta cualquier fallo de red como "Load failed", sin más detalle
+      throw new Error(GITHUB_NETWORK_ERROR);
+    }
+  }
+
+  function utf8ToBase64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  function base64ToUtf8(b64) {
+    return decodeURIComponent(escape(atob(String(b64 || '').replace(/\s+/g, ''))));
+  }
+
+  // Devuelve { text, sha }. "sha" identifica la versión del archivo en GitHub (hace falta para guardar).
+  async function fetchGithubFile(info, token) {
+    const headers = { Accept: 'application/vnd.github+json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const apiUrl = `${githubContentsApiUrl(info)}?ref=${encodeURIComponent(info.branch)}&t=${Date.now()}`;
+
+    let res = null;
+    try {
+      res = await fetch(apiUrl, { headers });
+    } catch (e) {
+      res = null; // error de red ("Load failed" en Safari): se intenta por raw más abajo
+    }
+
+    if (res && res.ok) {
+      const data = await res.json().catch(() => null);
+      if (Array.isArray(data)) {
+        throw new Error('La URL apunta a una carpeta, no a un archivo. Abrí el archivo .json en GitHub y copiá esa URL.');
+      }
+      if (data && data.content) return { text: base64ToUtf8(data.content), sha: data.sha || null };
+      // Archivos de más de 1 MB: la API no incluye el contenido, pero sí un enlace de descarga
+      if (data && data.download_url) {
+        const dl = await fetch(data.download_url).catch(() => null);
+        if (dl && dl.ok) return { text: await dl.text(), sha: data.sha || null };
+      }
+    }
+
+    // Repositorios públicos: alternativa sin token por raw.githubusercontent.com
+    if (!token || !res) {
+      const rawRes = await fetch(`${githubRawUrl(info)}?t=${Date.now()}`).catch(() => null);
+      if (rawRes && rawRes.ok) return { text: await rawRes.text(), sha: null };
+    }
+
+    if (!res) throw new Error(GITHUB_NETWORK_ERROR);
+    const errData = res.ok ? null : await res.json().catch(() => null);
+    const error = new Error(describeGithubHttpError(res.status, Boolean(token), errData && errData.message));
+    error.status = res.status;
+    throw error;
+  }
+
+  // Guarda el archivo en GitHub. "sha" es la versión que se está reemplazando: si otro dispositivo
+  // guardó en el medio, GitHub rechaza el cambio (conflicto) y se vuelve a combinar.
+  async function putGithubFile(cfg, jsonStr, sha) {
+    const body = {
+      message: `Actualizar backup ViajeControl (${toIsoDate(new Date())})`,
+      content: utf8ToBase64(jsonStr),
+      branch: cfg.branch
+    };
+    if (sha) body.sha = sha;
+
+    const res = await githubFetch(githubContentsApiUrl(cfg), {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${sanitizeToken(cfg.token)}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      const apiMessage = (errData && errData.message) || '';
+      if (res.status === 409 || (res.status === 422 && /sha/i.test(apiMessage))) {
+        const conflict = new Error('Otro dispositivo guardó al mismo tiempo.');
+        conflict.conflict = true;
+        throw conflict;
+      }
+      throw new Error(
+        res.status === 401 || res.status === 403 || res.status === 404
+          ? describeGithubHttpError(res.status, true, apiMessage)
+          : apiMessage || `Error al guardar en GitHub (HTTP ${res.status})`
+      );
+    }
+    const data = await res.json().catch(() => null);
+    return data && data.content && data.content.sha ? data.content.sha : null;
+  }
+
+  function buildBackupPayload(data) {
+    return {
+      app: 'ViajeControl',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: data || state
+    };
+  }
+
+  // ---------- SINCRONIZACIÓN ENTRE DISPOSITIVOS ----------
+  // Cada dispositivo (y cada navegador) guarda su propia copia en localStorage. Para que lo cargado
+  // en uno aparezca en los otros, se combinan tres versiones:
+  //   base   = la última versión de GitHub que este dispositivo ya tenía incorporada
+  //   local  = lo que hay ahora en este dispositivo
+  //   remoto = lo que hay ahora en GitHub
+  // Lo que cambió de un solo lado se toma de ese lado; si cambió en los dos, gana este dispositivo.
+  // Así nada de lo agregado en un dispositivo se pierde cuando otro guarda.
+
+  function cloudKey(cfg) {
+    return cfg ? `${cfg.owner}/${cfg.repo}@${cfg.branch}:${safeDecode(cfg.path)}` : '';
+  }
+
+  function isCloudLinked() {
+    return Boolean(cloudConfig && cloudConfig.owner && cloudConfig.repo && cloudConfig.path);
+  }
+
+  function cloneData(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  // JSON con las claves ordenadas, para comparar datos sin importar el orden de las propiedades
+  function stableStringify(value) {
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+    if (value && typeof value === 'object') {
+      return `{${Object.keys(value)
+        .filter((k) => value[k] !== undefined)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`)
+        .join(',')}}`;
+    }
+    return JSON.stringify(value === undefined ? null : value);
+  }
+
+  function sameData(a, b) {
+    return stableStringify(a) === stableStringify(b);
+  }
+
+  function loadSyncBase() {
+    try {
+      const raw = localStorage.getItem(SYNC_BASE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveSyncBase(record) {
+    try {
+      if (record) localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(record));
+      else localStorage.removeItem(SYNC_BASE_KEY);
+    } catch (e) {
+      console.error('Error guardando la base de sincronización:', e);
+    }
+  }
+
+  function rememberSyncedVersion(cfg, sha, data) {
+    saveSyncBase({ key: cloudKey(cfg), sha: sha || null, data: cloneData(data), at: new Date().toISOString() });
+  }
+
+  function mergeValue(base, local, remote, hasBase) {
+    if (hasBase && sameData(local, base)) return remote;
+    return local;
+  }
+
+  // Combina listas de elementos con identificador (actividades, cotizaciones, días)
+  function mergeEntityLists(baseList, localList, remoteList, keyOf, hasBase) {
+    const toMap = (list) => {
+      const map = new Map();
+      (Array.isArray(list) ? list : []).forEach((item) => {
+        if (item && keyOf(item) != null) map.set(keyOf(item), item);
+      });
+      return map;
+    };
+    const b = toMap(baseList);
+    const l = toMap(localList);
+    const r = toMap(remoteList);
+    const keys = [];
+    const seen = new Set();
+    [...l.keys(), ...r.keys()].forEach((k) => {
+      if (!seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    });
+
+    const out = [];
+    keys.forEach((k) => {
+      const base = hasBase ? b.get(k) : undefined;
+      const local = l.get(k);
+      const remote = r.get(k);
+      if (local && remote) {
+        out.push(base && sameData(local, base) ? remote : local);
+      } else if (local) {
+        // Solo está acá: es nuevo, o lo borraron en otro dispositivo (si acá no se modificó)
+        if (!(base && sameData(local, base))) out.push(local);
+      } else if (remote) {
+        // Solo está en GitHub: es nuevo, o se borró en este dispositivo
+        if (!(base && sameData(remote, base))) out.push(remote);
+      }
+    });
+    return out;
+  }
+
+  function mergeTripStates(base, local, remote) {
+    const hasBase = Boolean(base);
+    const b = base || {};
+    const merged = { version: 2 };
+
+    [
+      'tripName',
+      'startDate',
+      'endDate',
+      'budgetMode',
+      'defaultDailyBudgetUsd',
+      'includePendingInBalance',
+      'isClosed',
+      'closedAt'
+    ].forEach((k) => {
+      merged[k] = mergeValue(b[k], local[k], remote[k], hasBase);
+    });
+
+    const bCat = b.categoryBudgets || {};
+    const lCat = local.categoryBudgets || {};
+    const rCat = remote.categoryBudgets || {};
+    merged.categoryBudgets = {};
+    new Set([...Object.keys(lCat), ...Object.keys(rCat)]).forEach((k) => {
+      merged.categoryBudgets[k] = mergeValue(bCat[k], lCat[k], rCat[k], hasBase);
+    });
+
+    merged.activities = mergeEntityLists(b.activities, local.activities, remote.activities, (a) => a.id, hasBase);
+    merged.exchangeRates = mergeEntityLists(b.exchangeRates, local.exchangeRates, remote.exchangeRates, (x) => x.id, hasBase);
+
+    // Días: se combinan por fecha (sin el número de día, que depende de la fecha de inicio)
+    // y se reconstruyen para el rango de fechas resultante.
+    const dayInfo = (days) =>
+      (Array.isArray(days) ? days : []).map((d) => {
+        const copy = { ...d };
+        delete copy.dayNumber;
+        return copy;
+      });
+    const dayMap = {};
+    mergeEntityLists(dayInfo(b.days), dayInfo(local.days), dayInfo(remote.days), (d) => d.date, hasBase).forEach((d) => {
+      dayMap[d.date] = d;
+    });
+    merged.days = buildDaysRange(merged.startDate, merged.endDate, merged.defaultDailyBudgetUsd, dayMap);
+    if (merged.days.length === 0) merged.days = local.days;
+
+    return normalizeState(merged);
+  }
+
+  function parseRemoteState(text) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      throw new Error('El archivo de GitHub no es un JSON válido.');
+    }
+    const candidate = parsed && parsed.data ? parsed.data : parsed;
+    if (!candidate || !Array.isArray(candidate.days) || candidate.days.length === 0) {
+      throw new Error('El archivo de GitHub no contiene un viaje válido.');
+    }
+    return normalizeState(candidate);
+  }
+
+  function setSyncStatus(status, message) {
+    syncStatus = status;
+    syncMessage = message || '';
+    renderCloudBadge();
+  }
+
+  // Programa una sincronización (se agrupan los cambios hechos en pocos segundos)
+  function scheduleCloudSync(delayMs) {
+    if (!isCloudLinked()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncWithCloud();
+    }, delayMs == null ? SYNC_PUSH_DELAY_MS : delayMs);
+    if (syncStatus !== 'syncing' && sanitizeToken(cloudConfig.token)) setSyncStatus('pending');
+  }
+
+  // Trae lo de GitHub, lo combina con lo local y, si hay cambios locales, los sube.
+  // Devuelve { ok, pulled, pushed, reason, error }.
+  function syncWithCloud() {
+    if (!isCloudLinked()) return Promise.resolve({ ok: false, reason: 'not-linked' });
+    if (syncRunning) {
+      syncQueued = true;
+      return syncRunning;
+    }
+    clearTimeout(syncTimer);
+
+    syncRunning = (async () => {
+      setSyncStatus('syncing');
+      let pulled = false;
+      try {
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const cfg = cloudConfig;
+          const key = cloudKey(cfg);
+          const token = sanitizeToken(cfg.token);
+
+          let remoteFile = null;
+          try {
+            remoteFile = await fetchGithubFile(cfg, token);
+          } catch (err) {
+            // Si el archivo ya no existe en GitHub y hay token, se vuelve a crear con los datos locales
+            if (!(err.status === 404 && token)) throw err;
+          }
+          lastPullAt = Date.now();
+          if (!isCloudLinked() || cloudKey(cloudConfig) !== key) return { ok: false, reason: 'changed' };
+
+          const remoteState = remoteFile ? parseRemoteState(remoteFile.text) : null;
+          const baseRecord = loadSyncBase();
+          const base = baseRecord && baseRecord.key === key ? baseRecord.data : null;
+          const localState = normalizeState(state);
+          const merged = remoteState ? mergeTripStates(base, localState, remoteState) : localState;
+
+          if (!sameData(merged, state)) {
+            pulled = pulled || Boolean(remoteState && !sameData(merged, localState));
+            state = merged;
+            saveState(state);
+            renderAll();
+          }
+
+          if (remoteState && sameData(merged, remoteState)) {
+            rememberSyncedVersion(cfg, remoteFile.sha, merged);
+            saveCloudConfig({ ...cloudConfig, lastSyncAt: new Date().toISOString() });
+            setSyncStatus('ok');
+            return { ok: true, pulled, pushed: false };
+          }
+
+          if (!token) {
+            if (remoteState) rememberSyncedVersion(cfg, remoteFile.sha, remoteState);
+            setSyncStatus('readonly', 'Sin token: lo que cargues en este dispositivo no se sube a GitHub.');
+            return { ok: false, reason: 'no-token', pulled };
+          }
+
+          const snapshot = cloneData(merged);
+          try {
+            const newSha = await putGithubFile(cfg, JSON.stringify(buildBackupPayload(snapshot), null, 2), remoteFile && remoteFile.sha);
+            rememberSyncedVersion(cfg, newSha, snapshot);
+            if (isCloudLinked() && cloudKey(cloudConfig) === key) {
+              saveCloudConfig({ ...cloudConfig, lastSyncAt: new Date().toISOString() });
+            }
+            setSyncStatus('ok');
+            return { ok: true, pulled, pushed: true };
+          } catch (err) {
+            if (err.conflict && attempt < 2) continue; // otro dispositivo guardó justo ahora: combinar de nuevo
+            throw err;
+          }
+        }
+        throw new Error('No se pudo sincronizar: otro dispositivo está guardando al mismo tiempo. Probá de nuevo.');
+      } catch (err) {
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setSyncStatus(offline ? 'offline' : 'error', offline ? 'Sin conexión. Se sincroniza al volver a tener internet.' : err.message);
+        return { ok: false, pulled, error: err };
+      } finally {
+        syncRunning = null;
+        if (syncQueued) {
+          syncQueued = false;
+          scheduleCloudSync(300);
+        }
+      }
+    })();
+    return syncRunning;
+  }
+
+  // Sincronización automática: al abrir, al volver a la app, al recuperar conexión y cada minuto
+  async function autoSync() {
+    if (!isCloudLinked() || syncRunning) return;
+    const result = await syncWithCloud();
+    if (result && result.pulled) showToast('☁️ Se actualizaron los datos con cambios de otro dispositivo', 'success');
+  }
+
+  function startAutoSync() {
+    const pullIfStale = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastPullAt > SYNC_MIN_PULL_GAP_MS) autoSync();
+    };
+    document.addEventListener('visibilitychange', pullIfStale);
+    window.addEventListener('focus', pullIfStale);
+    window.addEventListener('pageshow', pullIfStale);
+    window.addEventListener('online', () => autoSync());
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && isCloudLinked() && sanitizeToken(cloudConfig.token)) autoSync();
+    }, SYNC_POLL_MS);
+    autoSync();
   }
 
   // ---------- PERSISTENCIA Y MIGRACIÓN ----------
@@ -186,6 +716,8 @@
     } catch (e) {
       console.error('Error guardando en localStorage:', e);
     }
+    // Cambio hecho por el usuario: si está vinculada a GitHub, se sube automáticamente
+    if (!nextState) scheduleCloudSync();
   }
 
   function uid(prefix) {
@@ -1757,18 +2289,10 @@
     });
 
     // ---------- BACKUP & RESTAURACIÓN (.JSON) ----------
-    function buildBackupPayload() {
-      return {
-        app: 'ViajeControl',
-        version: 2,
-        exportedAt: new Date().toISOString(),
-        data: state
-      };
-    }
-
     function resetBackupModal() {
       pendingBackupState = null;
       pendingCloudConfig = null;
+      pendingCloudSha = null;
       document.getElementById('backupFileInput').value = '';
       document.getElementById('backupPasteInput').value = '';
       document.getElementById('backupErrorBox').classList.add('hidden');
@@ -1783,209 +2307,6 @@
       const statusBox = document.getElementById('cloudStatusBox');
       statusBox.className = 'cloud-status hidden';
       statusBox.textContent = '';
-    }
-
-    // iOS/Safari suele agregar caracteres invisibles al copiar y pegar (espacios de ancho cero,
-    // marcas de dirección, saltos de línea). Rompen la URL y hacen que Safari rechace el token.
-    function stripInvisible(str) {
-      return String(str || '').replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, '');
-    }
-
-    function sanitizeToken(raw) {
-      return stripInvisible(raw)
-        .trim()
-        .replace(/^(bearer|token)\s+/i, '')
-        .replace(/[^\x21-\x7E]/g, '');
-    }
-
-    function safeDecode(segment) {
-      try {
-        return decodeURIComponent(segment);
-      } catch (e) {
-        return segment;
-      }
-    }
-
-    // Acepta rutas guardadas con o sin codificar (ej: "App Viajes/db.json" o "App%20Viajes/db.json")
-    function encodeGithubPath(path) {
-      return String(path || '')
-        .split('/')
-        .filter(Boolean)
-        .map((seg) => encodeURIComponent(safeDecode(seg)))
-        .join('/');
-    }
-
-    function githubContentsApiUrl(info) {
-      return `https://api.github.com/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/contents/${encodeGithubPath(info.path)}`;
-    }
-
-    function githubRawUrl(info) {
-      return `https://raw.githubusercontent.com/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/${encodeURIComponent(info.branch)}/${encodeGithubPath(info.path)}`;
-    }
-
-    function githubBlobUrl(info) {
-      return `https://github.com/${info.owner}/${info.repo}/blob/${info.branch}/${encodeGithubPath(info.path)}`;
-    }
-
-    function parseGithubUrl(rawUrl) {
-      let clean = stripInvisible(rawUrl).trim();
-      if (!clean) return null;
-      // Sin protocolo (ej: "github.com/usuario/repo/blob/main/db.json")
-      if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(clean)) clean = `https://${clean.replace(/^\/+/, '')}`;
-
-      let u;
-      try {
-        u = new URL(clean);
-      } catch (e) {
-        return null;
-      }
-
-      const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
-      const parts = u.pathname.split('/').filter(Boolean).map(safeDecode);
-
-      // Los enlaces "Raw" actuales de GitHub usan ".../refs/heads/main/archivo.json"
-      const splitRef = (rest) => {
-        if (rest[0] === 'refs' && (rest[1] === 'heads' || rest[1] === 'tags') && rest.length > 3) {
-          return { branch: rest[2], path: rest.slice(3) };
-        }
-        return { branch: rest[0], path: rest.slice(1) };
-      };
-
-      let owner;
-      let repo;
-      let ref;
-      if (host === 'github.com') {
-        // https://github.com/usuario/repo/blob/main/archivo.json  (o /raw/)
-        if (parts.length < 5 || (parts[2] !== 'blob' && parts[2] !== 'raw')) return null;
-        owner = parts[0];
-        repo = parts[1];
-        ref = splitRef(parts.slice(3));
-      } else if (host === 'raw.githubusercontent.com') {
-        if (parts.length < 4) return null;
-        owner = parts[0];
-        repo = parts[1];
-        ref = splitRef(parts.slice(2));
-      } else if (host === 'api.github.com') {
-        if (parts[0] !== 'repos' || parts[3] !== 'contents' || parts.length < 5) return null;
-        owner = parts[1];
-        repo = parts[2];
-        ref = { branch: u.searchParams.get('ref') || 'main', path: parts.slice(4) };
-      } else {
-        return null;
-      }
-
-      if (!owner || !repo || !ref.branch || ref.path.length === 0) return null;
-      return { owner, repo: repo.replace(/\.git$/i, ''), branch: ref.branch, path: ref.path.join('/') };
-    }
-
-    const GITHUB_NETWORK_ERROR =
-      'No se pudo conectar con GitHub. Revisá tu conexión a internet y, si usás un bloqueador de contenido o VPN en el iPhone, probá desactivarlo.';
-
-    function describeGithubHttpError(status, hasToken, apiMessage) {
-      if (status === 401) {
-        return 'GitHub rechazó el token (HTTP 401). Revisá que esté completo, sin espacios, y que no esté vencido.';
-      }
-      if (status === 403) {
-        if (/rate limit/i.test(apiMessage || '')) {
-          return 'GitHub limitó las consultas (HTTP 403). Ingresá tu token o probá de nuevo en unos minutos.';
-        }
-        return 'El token no tiene permiso sobre ese repositorio (HTTP 403). Dale acceso de lectura y escritura a "Contents".';
-      }
-      if (status === 404) {
-        return hasToken
-          ? 'No se encontró el archivo (HTTP 404). Revisá la URL, la rama y que el token tenga acceso a ese repositorio.'
-          : 'No se encontró el archivo (HTTP 404). Revisá la URL; si el repositorio es privado, ingresá también tu token.';
-      }
-      return `GitHub respondió con un error (HTTP ${status}). Verificá la URL o el token.`;
-    }
-
-    async function githubFetch(url, options) {
-      try {
-        return await fetch(url, options);
-      } catch (e) {
-        // Safari reporta cualquier fallo de red como "Load failed", sin más detalle
-        throw new Error(GITHUB_NETWORK_ERROR);
-      }
-    }
-
-    function utf8ToBase64(str) {
-      return btoa(unescape(encodeURIComponent(str)));
-    }
-
-    function base64ToUtf8(b64) {
-      return decodeURIComponent(escape(atob(String(b64 || '').replace(/\s+/g, ''))));
-    }
-
-    async function fetchGithubFile(info, token) {
-      const headers = { Accept: 'application/vnd.github+json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const apiUrl = `${githubContentsApiUrl(info)}?ref=${encodeURIComponent(info.branch)}&t=${Date.now()}`;
-
-      let res = null;
-      try {
-        res = await fetch(apiUrl, { headers });
-      } catch (e) {
-        res = null; // error de red ("Load failed" en Safari): se intenta por raw más abajo
-      }
-
-      if (res && res.ok) {
-        const data = await res.json().catch(() => null);
-        if (Array.isArray(data)) {
-          throw new Error('La URL apunta a una carpeta, no a un archivo. Abrí el archivo .json en GitHub y copiá esa URL.');
-        }
-        if (data && data.content) return base64ToUtf8(data.content);
-        // Archivos de más de 1 MB: la API no incluye el contenido, pero sí un enlace de descarga
-        if (data && data.download_url) {
-          const dl = await fetch(data.download_url).catch(() => null);
-          if (dl && dl.ok) return await dl.text();
-        }
-      }
-
-      // Repositorios públicos: alternativa sin token por raw.githubusercontent.com
-      if (!token || !res) {
-        const rawRes = await fetch(`${githubRawUrl(info)}?t=${Date.now()}`).catch(() => null);
-        if (rawRes && rawRes.ok) return await rawRes.text();
-      }
-
-      if (!res) throw new Error(GITHUB_NETWORK_ERROR);
-      const errData = res.ok ? null : await res.json().catch(() => null);
-      throw new Error(describeGithubHttpError(res.status, Boolean(token), errData && errData.message));
-    }
-
-    async function pushGithubFile(cfg, jsonStr) {
-      const headers = {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${sanitizeToken(cfg.token)}`,
-        'Content-Type': 'application/json'
-      };
-      const apiBase = githubContentsApiUrl(cfg);
-
-      let sha = null;
-      const getRes = await githubFetch(`${apiBase}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers });
-      if (getRes.ok) {
-        const existing = await getRes.json();
-        sha = existing.sha || null;
-      } else if (getRes.status !== 404) {
-        const errData = await getRes.json().catch(() => null);
-        throw new Error(describeGithubHttpError(getRes.status, true, errData && errData.message));
-      }
-
-      const body = {
-        message: `Actualizar backup ViajeControl (${toIsoDate(new Date())})`,
-        content: utf8ToBase64(jsonStr),
-        branch: cfg.branch
-      };
-      if (sha) body.sha = sha;
-
-      const putRes = await githubFetch(apiBase, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify(body)
-      });
-      if (!putRes.ok) {
-        const errData = await putRes.json().catch(() => ({}));
-        throw new Error(errData.message || `Error al guardar en GitHub (HTTP ${putRes.status})`);
-      }
     }
 
     function parseAndPreviewBackup(rawText) {
@@ -2017,7 +2338,7 @@
           <div><strong>Viaje:</strong> ${escapeHtml(normalized.tripName)}</div>
           <div><strong>Fechas:</strong> ${normalized.startDate} al ${normalized.endDate} (${normalized.days.length} días)</div>
           <div><strong>Actividades y reservas:</strong> ${normalized.activities.length} · <strong>Cotizaciones:</strong> ${normalized.exchangeRates.length}</div>
-          <div class="help-text">Exportado: ${escapeHtml(exportedTxt)} · Al restaurar se reemplazarán los datos actuales de este navegador.</div>
+          <div class="help-text">Exportado: ${escapeHtml(exportedTxt)} · Al restaurar se reemplazarán los datos actuales de este navegador${isCloudLinked() ? ' y se sincronizarán con GitHub (y con tus otros dispositivos vinculados)' : ''}.</div>
         `;
         prevBox.classList.remove('hidden');
         confirmBtn.disabled = false;
@@ -2027,12 +2348,40 @@
       }
     }
 
+    function reportSyncResult(result) {
+      if (!result) return;
+      if (result.ok) {
+        let msg;
+        if (result.pushed && result.pulled) msg = '☁️ Sincronizado: se subieron tus cambios y se trajeron los de otro dispositivo';
+        else if (result.pushed) msg = '☁️ Cambios guardados en GitHub';
+        else if (result.pulled) msg = '☁️ Se trajeron cambios de otro dispositivo';
+        else msg = '☁️ Todo sincronizado: no había cambios nuevos';
+        showToast(msg, 'success');
+      } else if (result.reason === 'no-token') {
+        showToast('Solo lectura: ingresá tu token de GitHub en "📂 Cargar backup" para subir tus cambios', 'warning');
+      } else if (result.error) {
+        showToast(`Error al sincronizar: ${result.error.message}`, 'danger');
+      }
+    }
+
+    const cloudBadge = document.getElementById('cloudSyncBadge');
+    cloudBadge.addEventListener('click', async () => {
+      if (!isCloudLinked()) return;
+      reportSyncResult(await syncWithCloud());
+    });
+    cloudBadge.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        cloudBadge.click();
+      }
+    });
+
     document.getElementById('btnExportBackup').addEventListener('click', async () => {
       const payload = buildBackupPayload();
       const jsonStr = JSON.stringify(payload, null, 2);
 
-      if (cloudConfig && cloudConfig.owner && cloudConfig.repo) {
-        if (!cloudConfig.token) {
+      if (isCloudLinked()) {
+        if (!sanitizeToken(cloudConfig.token)) {
           resetBackupModal();
           openModal('backupModal');
           document.getElementById('cloudGithubToken').focus();
@@ -2044,11 +2393,7 @@
         btn.disabled = true;
         btn.textContent = '⏳ Sincronizando...';
         try {
-          await pushGithubFile(cloudConfig, jsonStr);
-          saveCloudConfig({ ...cloudConfig, lastSyncAt: new Date().toISOString() });
-          showToast(`☁️ Backup sincronizado en GitHub (${cloudConfig.path})`, 'success');
-        } catch (err) {
-          showToast(`Error al sincronizar: ${err.message}`, 'danger');
+          reportSyncResult(await syncWithCloud());
         } finally {
           btn.disabled = false;
           btn.textContent = prevText;
@@ -2125,10 +2470,32 @@
       btn.disabled = true;
       btn.textContent = '⏳ Cargando...';
       setCloudStatus('loading', `Conectando con GitHub (${parsed.owner}/${parsed.repo})...`);
+
+      // Mismo archivo ya vinculado: se actualiza el token y se combinan los datos (no se pisa nada)
+      if (isCloudLinked() && cloudKey(cloudConfig) === cloudKey(parsed)) {
+        saveCloudConfig({ ...cloudConfig, url, token });
+        const result = await syncWithCloud();
+        btn.disabled = false;
+        btn.textContent = '☁️ Cargar y vincular desde GitHub';
+        if (result.ok || result.reason === 'no-token') {
+          const msg = result.ok
+            ? '✓ Este archivo ya estaba vinculado: se combinaron tus datos con los de GitHub y quedó sincronizado.'
+            : '✓ Datos actualizados desde GitHub. Sin token, lo que cargues acá no se sube: ingresalo para sincronizar en los dos sentidos.';
+          setCloudStatus('success', msg);
+          showToast(result.ok ? '☁️ Sincronizado con GitHub' : 'Sincronizado en modo solo lectura', result.ok ? 'success' : 'warning');
+        } else {
+          const msg = (result.error && result.error.message) || GITHUB_NETWORK_ERROR;
+          setCloudStatus('error', msg);
+          showToast(msg, 'danger');
+        }
+        return;
+      }
+
       try {
-        const text = await fetchGithubFile(parsed, token);
-        parseAndPreviewBackup(text);
+        const remoteFile = await fetchGithubFile(parsed, token);
+        parseAndPreviewBackup(remoteFile.text);
         if (pendingBackupState) {
+          pendingCloudSha = remoteFile.sha;
           pendingCloudConfig = {
             provider: 'github',
             url,
@@ -2157,6 +2524,9 @@
     });
 
     document.getElementById('btnDisconnectCloud').addEventListener('click', () => {
+      clearTimeout(syncTimer);
+      saveSyncBase(null);
+      syncStatus = 'idle';
       saveCloudConfig(null);
       resetBackupModal();
       showToast('Base de datos de GitHub desvinculada. Ahora trabaja en modo local.', 'warning');
@@ -2207,7 +2577,10 @@
       pendingBackupState = null;
       if (pendingCloudConfig) {
         saveCloudConfig(pendingCloudConfig);
+        // Lo que se acaba de traer de GitHub es el punto de partida común para sincronizar
+        rememberSyncedVersion(pendingCloudConfig, pendingCloudSha, state);
         pendingCloudConfig = null;
+        pendingCloudSha = null;
       }
       currentWeekIndex = 0;
       saveState();
@@ -2222,8 +2595,16 @@
     document.getElementById('btnRestoreDemo').addEventListener('click', () => {
       askConfirm(
         'Restaurar datos de prueba',
-        'Se cargará nuevamente el viaje de ejemplo con todas las monedas, actividades, reservas y horarios. ¿Continuar?',
+        isCloudLinked()
+          ? 'Se cargará el viaje de ejemplo en este dispositivo. Para no reemplazar tu viaje en GitHub con datos de ejemplo, este dispositivo se desvinculará de GitHub (podés volver a vincularlo desde "📂 Cargar backup"). ¿Continuar?'
+          : 'Se cargará nuevamente el viaje de ejemplo con todas las monedas, actividades, reservas y horarios. ¿Continuar?',
         () => {
+          if (isCloudLinked()) {
+            clearTimeout(syncTimer);
+            saveSyncBase(null);
+            syncStatus = 'idle';
+            saveCloudConfig(null);
+          }
           state = createSampleTripData();
           currentWeekIndex = 0;
           saveState();
@@ -2236,7 +2617,9 @@
     document.getElementById('btnResetEmpty').addEventListener('click', () => {
       askConfirm(
         'Empezar viaje desde cero',
-        'Se limpiarán las actividades, reservas y cotizaciones actuales para comenzar un viaje nuevo. ¿Continuar?',
+        isCloudLinked()
+          ? 'Se limpiarán las actividades, reservas y cotizaciones actuales para comenzar un viaje nuevo. Como está vinculada a GitHub, también se borrarán en GitHub y en tus otros dispositivos. ¿Continuar?'
+          : 'Se limpiarán las actividades, reservas y cotizaciones actuales para comenzar un viaje nuevo. ¿Continuar?',
         () => {
           state = createEmptyTripData();
           currentWeekIndex = 0;
@@ -2805,6 +3188,7 @@
   bindEvents();
   renderAll();
   renderCloudBadge();
+  startAutoSync();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

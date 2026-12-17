@@ -1579,6 +1579,19 @@ body {
 .toast.toast-warning { border-left: 4px solid #f59e0b; }
 .toast.toast-danger { border-left: 4px solid #ef4444; }
 
+/* INDICADOR DE SINCRONIZACIÓN */
+.cloud-sync-badge {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.status-pill.status-sync-warn {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
 /* BACKUP MODAL */
 .cloud-status {
   padding: 9px 12px;

@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -37,13 +37,13 @@
             <span>📄</span> Cerrar viaje / PDF
           </button>
           <div class="divider-v" aria-hidden="true"></div>
-          <button type="button" class="btn btn-outline btn-sm" id="btnExportBackup" title="Guardar backup (sincroniza con GitHub si está vinculado, o descarga .json)">
+          <button type="button" class="btn btn-outline btn-sm" id="btnExportBackup" title="Sincroniza ahora con GitHub si está vinculado (los cambios también se sincronizan solos), o descarga un .json">
             💾 Guardar backup
           </button>
           <button type="button" class="btn btn-outline btn-sm" id="btnImportBackup" title="Cargar backup desde GitHub o archivo .json">
             📂 Cargar backup
           </button>
-          <span id="cloudSyncBadge" class="status-pill status-active hidden" title="Base de datos vinculada a GitHub">☁️ GitHub</span>
+          <span id="cloudSyncBadge" class="status-pill status-active cloud-sync-badge hidden" role="button" tabindex="0" title="Base de datos vinculada a GitHub. Tocá para sincronizar ahora.">☁️ GitHub</span>
           <div class="divider-v" aria-hidden="true"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="btnRestoreDemo" title="Volver a cargar los datos de ejemplo">
             ↺ Restaurar prueba
@@ -774,8 +774,8 @@
   <!-- TOAST -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="seed.js?v=4"></script>
-  <script src="pdf-export.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="seed.js?v=5"></script>
+  <script src="pdf-export.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
