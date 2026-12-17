@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-17T18:25:33.447Z",
+  "exportedAt": "2026-12-17T18:26:10.633Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -1064,19 +1064,6 @@
         "exchangeRate": 1,
         "amountUsd": 1,
         "status": "confirmado",
-        "notes": ""
-      },
-      {
-        "id": "act-mxrvg9bt-5huc",
-        "date": "2026-12-23",
-        "time": "15:07",
-        "category": "Actividades",
-        "title": "Prieba",
-        "currency": "USD",
-        "amount": 1,
-        "exchangeRate": 1,
-        "amountUsd": 1,
-        "status": "a_pagar",
         "notes": ""
       }
     ]
