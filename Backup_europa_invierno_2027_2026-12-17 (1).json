@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:32:43.566Z",
+  "exportedAt": "2026-12-18T11:32:59.227Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -30,7 +30,7 @@
       {
         "date": "2026-12-25",
         "dayNumber": 3,
-        "city": "",
+        "city": "Paris",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
