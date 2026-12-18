@@ -1,4 +1,4 @@
-const CACHE_NAME = 'viajecontrol-v8';
+const CACHE_NAME = 'viajecontrol-v9';
 const ASSETS = [
   './',
   './index.html',

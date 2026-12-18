@@ -421,7 +421,6 @@
       'endDate',
       'budgetMode',
       'defaultDailyBudgetUsd',
-      'includePendingInBalance',
       'isClosed',
       'closedAt'
     ].forEach((k) => {
@@ -716,7 +715,6 @@
       endDate: s.endDate || toIsoDate(new Date()),
       budgetMode: s.budgetMode === 'total' ? 'total' : 'daily',
       defaultDailyBudgetUsd: Number(s.defaultDailyBudgetUsd || 150),
-      includePendingInBalance: s.includePendingInBalance !== false,
       isClosed: Boolean(s.isClosed),
       closedAt: s.closedAt || null,
       days,
@@ -1107,8 +1105,6 @@
       `${state.days.length} días · Base ${fmtUsd(m.budget.baseDailyUsd)}/día` +
       (m.budget.globalActivitiesUsd > 0 ? ` · Globales ${fmtUsd(m.budget.globalActivitiesUsd)}` : '');
 
-    const togglePending = document.getElementById('toggleIncludePending');
-    togglePending.checked = state.includePendingInBalance;
 
     document.getElementById('kpiSpentTitle').textContent = 'Gastado / Comprometido';
     document.getElementById('kpiTotalSpent').textContent = fmtUsd(m.totalCounted);
@@ -2946,11 +2942,6 @@
       );
     });
 
-    document.getElementById('toggleIncludePending').addEventListener('change', (e) => {
-      state.includePendingInBalance = e.target.checked;
-      saveState();
-      renderAll();
-    });
 
 
     document.getElementById('resumenDayFilter').addEventListener('change', () => renderResumenTab(computeMetrics()));

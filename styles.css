@@ -347,16 +347,6 @@ body {
   border: 1px solid var(--info-border);
 }
 
-.mini-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.mini-switch input { cursor: pointer; }
 
 /* ADVISOR BANNER */
 .advisor-banner {
