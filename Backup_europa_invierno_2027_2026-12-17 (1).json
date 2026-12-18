@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:34:52.224Z",
+  "exportedAt": "2026-12-18T11:36:16.740Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -240,7 +240,7 @@
       {
         "date": "2027-01-24",
         "dayNumber": 33,
-        "city": "",
+        "city": "Madrid",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
