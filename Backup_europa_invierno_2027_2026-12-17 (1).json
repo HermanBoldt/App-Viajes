@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:34:10.902Z",
+  "exportedAt": "2026-12-18T11:34:23.144Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -72,7 +72,7 @@
       {
         "date": "2026-12-31",
         "dayNumber": 9,
-        "city": "",
+        "city": "Munich",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
