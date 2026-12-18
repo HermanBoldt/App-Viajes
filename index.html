@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -57,7 +57,10 @@
       <!-- GLOBAL KPI STRIP -->
       <section class="kpi-strip" aria-label="Resumen financiero del viaje">
         <article class="kpi-card">
-          <div class="kpi-label">Presupuesto del viaje</div>
+          <div class="kpi-label-row">
+            <span class="kpi-label">Presupuesto del viaje</span>
+            <button type="button" class="btn btn-xs btn-outline" id="btnEditGlobalBudget" title="Modificar el presupuesto global del viaje">✏️ Modificar</button>
+          </div>
           <div class="kpi-value" id="kpiTotalBudget">USD 0.00</div>
           <div class="kpi-meta" id="kpiBudgetMeta">0 días · Base USD 0.00/día</div>
         </article>
@@ -74,6 +77,7 @@
           <div class="kpi-meta split-meta">
             <span class="badge-inline badge-confirmed" id="kpiConfirmedMeta">Confirmado: USD 0</span>
             <span class="badge-inline badge-pending" id="kpiPendingMeta">A pagar: USD 0</span>
+            <span class="badge-inline badge-estimated" id="kpiEstimatedSpentMeta">Estimado: USD 0</span>
           </div>
         </article>
 
@@ -86,7 +90,7 @@
         <article class="kpi-card">
           <div class="kpi-label">Actividades estimadas</div>
           <div class="kpi-value" id="kpiEstimatedActivities">USD 0.00</div>
-          <div class="kpi-meta" id="kpiEstimatedMeta">No descontadas del presupuesto</div>
+          <div class="kpi-meta" id="kpiEstimatedMeta">Incluidas en el gasto</div>
         </article>
       </section>
 
@@ -99,9 +103,6 @@
             <p id="advisorText"></p>
           </div>
         </div>
-        <button type="button" class="btn btn-sm btn-outline" id="btnRebalanceDays">
-          Reajustar días restantes
-        </button>
       </div>
 
       <!-- NAVIGATION TABS -->
@@ -234,6 +235,7 @@
               <option value="confirmado">Confirmado (pagado)</option>
               <option value="a_pagar">A pagar (reserva)</option>
               <option value="estimado">Estimado (planificado)</option>
+              <option value="suspendido">Suspendido / cancelado</option>
             </select>
             <select id="filterCurrency" class="input">
               <option value="all">Todas las monedas</option>
@@ -260,6 +262,7 @@
                   <th class="num">Monto original</th>
                   <th class="num">Cotización</th>
                   <th class="num">Total USD</th>
+                  <th class="global-col">Global</th>
                   <th class="actions-col">Acciones</th>
                 </tr>
               </thead>
@@ -378,7 +381,7 @@
                   <input type="number" id="cfgBudgetValue" class="input" step="0.01" min="0" required />
                 </div>
               </div>
-              <div class="form-group">
+              <div class="form-group hidden">
                 <label class="checkbox-label">
                   <input type="checkbox" id="cfgResetDailyBudgets" />
                   <span>Aplicar el nuevo presupuesto diario base a todos los días del itinerario (sobreescribe ajustes manuales por día)</span>
@@ -450,6 +453,7 @@
             <select id="actStatus" class="input" required>
               <option value="a_pagar">A pagar (reserva con cotización)</option>
               <option value="estimado">Estimado (planificado en calendario)</option>
+              <option value="suspendido">Suspendido / cancelado (no cuenta como gasto)</option>
               <option value="confirmado">Confirmado (pago ya realizado)</option>
             </select>
           </div>
@@ -500,6 +504,13 @@
           <label class="checkbox-label mt-xs">
             <input type="checkbox" id="actSaveRate" checked />
             <span>Guardar esta cotización para la fecha y moneda seleccionadas</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-label global-toggle">
+            <input type="checkbox" id="actIsGlobal" />
+            <span><strong>Considerar global</strong> · se descuenta del monto global del viaje y no cuenta en el gasto del día (ideal para vuelos, seguros o alojamientos largos)</span>
           </label>
         </div>
 
@@ -633,16 +644,11 @@
       </div>
       <form id="dayForm" class="modal-body form-stack">
         <input type="hidden" id="dayEditDate" />
-        <div class="form-row-2">
-          <div class="form-group">
-            <label for="dayCity">Destino / Ciudad</label>
-            <input type="text" id="dayCity" class="input" placeholder="Ej: Londres, París, Traslado..." />
-          </div>
-          <div class="form-group">
-            <label for="dayBudgetInput">Presupuesto asignado (USD) *</label>
-            <input type="number" id="dayBudgetInput" class="input" step="0.01" min="0" required />
-          </div>
+        <div class="form-group">
+          <label for="dayCity">Destino / Ciudad</label>
+          <input type="text" id="dayCity" class="input" placeholder="Ej: Londres, París, Traslado..." />
         </div>
+        <div id="dayBudgetInfo" class="day-budget-info"></div>
         <div class="form-group">
           <label for="dayNotesInput">Notas del día</label>
           <textarea id="dayNotesInput" class="input" rows="2" placeholder="Recordatorios, vuelos, check-in..."></textarea>
@@ -754,6 +760,37 @@
     </div>
   </div>
 
+  <!-- MODAL: MODIFICAR PRESUPUESTO GLOBAL -->
+  <div id="globalBudgetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="globalBudgetModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="globalBudgetModalTitle">Modificar presupuesto global</h3>
+          <p class="card-subtitle">El presupuesto de cada día se recalcula solo a partir de este monto.</p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="globalBudgetModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="globalBudgetForm" class="modal-body form-stack">
+        <div class="form-group">
+          <label for="gbMode">¿Cómo lo querés definir?</label>
+          <select id="gbMode" class="input">
+            <option value="total">Monto total del viaje</option>
+            <option value="daily">Monto por día × cantidad de días</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="gbValue" id="gbValueLabel">Presupuesto total del viaje (USD) *</label>
+          <input type="number" id="gbValue" class="input" step="0.01" min="0" inputmode="decimal" required />
+        </div>
+        <div id="gbPreview" class="day-budget-info"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="globalBudgetModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar presupuesto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: CONFIRMACIÓN GENÉRICA -->
   <div id="confirmDialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmDialogTitle">
     <div class="modal-card modal-sm">
@@ -774,8 +811,9 @@
   <!-- TOAST -->
   <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
 
-  <script src="seed.js?v=5"></script>
-  <script src="pdf-export.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="seed.js?v=8"></script>
+  <script src="budget.js?v=8"></script>
+  <script src="pdf-export.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

@@ -57,7 +57,8 @@
         dayNumber: index,
         city: prev && prev.city ? prev.city : '',
         dailyBudgetUsd: prev && typeof prev.dailyBudgetUsd === 'number' ? prev.dailyBudgetUsd : round2(defaultDailyBudget),
-        notes: prev && prev.notes ? prev.notes : ''
+        notes: prev && prev.notes ? prev.notes : '',
+        isClosed: Boolean(prev && prev.isClosed)
       });
       current.setDate(current.getDate() + 1);
       index += 1;
@@ -160,6 +161,7 @@
 
     return {
       version: 2,
+      globalBudgetUsd: round2(days.reduce((acc, d) => acc + Number(d.dailyBudgetUsd || 0), 0)),
       tripName: 'Europa Invierno: Londres y París',
       startDate,
       endDate,
@@ -191,6 +193,7 @@
 
     return {
       version: 2,
+      globalBudgetUsd: round2(defaultDailyBudgetUsd * days.length),
       tripName: 'Mi Nuevo Viaje',
       startDate,
       endDate,

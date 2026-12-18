@@ -1780,3 +1780,157 @@ body {
     text-align: right;
   }
 }
+
+/* ---------- PRESUPUESTO DINÁMICO: GLOBALES, SUSPENDIDOS Y DÍAS CERRADOS ---------- */
+.badge-suspended {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+
+.badge-global {
+  background: #ecfeff;
+  color: #0e7490;
+  border: 1px solid #a5f3fc;
+}
+
+.status-toggle-btn.is-suspended {
+  background: #f1f5f9;
+  color: #64748b;
+  border-color: #cbd5e1;
+}
+
+.cal-item.is-suspended {
+  border-left-color: #94a3b8;
+  background: #f8fafc;
+  opacity: 0.75;
+}
+
+.cal-item.is-suspended .cal-item-title,
+.cal-item.is-suspended .num,
+.row-suspended td .num {
+  text-decoration: line-through;
+}
+
+.cal-item.is-global {
+  background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(14, 116, 144, 0.05) 10px 20px);
+}
+
+.cal-global-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0e7490;
+  margin: 2px 0 4px;
+}
+
+.global-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.global-toggle input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #0e7490;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.global-toggle input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.global-toggle-sm {
+  font-size: 0.72rem;
+  margin: 4px 0;
+}
+
+.global-col {
+  white-space: nowrap;
+}
+
+.row-global td {
+  background: rgba(236, 254, 255, 0.45);
+}
+
+.row-suspended td {
+  color: #94a3b8;
+}
+
+.day-adjust-note {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.day-adjust-note.is-out {
+  font-weight: 600;
+}
+
+.cal-day-close-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cal-day-close-row .day-toggle-btn {
+  margin-left: auto;
+}
+
+.closed-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cal-day-col.is-day-closed {
+  background: #eef2f7;
+  border-style: dashed;
+}
+
+.cal-day-col.is-day-closed .cal-day-header {
+  background: #e2e8f0;
+}
+
+.day-summary-card.is-day-closed {
+  border-style: dashed;
+}
+
+.day-budget-info {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+}
+
+/* ESTIMADO COMO GASTO */
+.category-bar-estimated {
+  background: #6366f1;
+  height: 100%;
+}
+
+.status-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.status-tile.estimated {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+}
+
+@media (max-width: 640px) {
+  .status-grid {
+    grid-template-columns: 1fr;
+  }
+}

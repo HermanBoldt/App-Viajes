@@ -1,9 +1,10 @@
-const CACHE_NAME = 'viajecontrol-v5';
+const CACHE_NAME = 'viajecontrol-v8';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './seed.js',
+  './budget.js',
   './pdf-export.js',
   './app.js',
   './manifest.json',

@@ -349,9 +349,9 @@
         color: [0.06, 0.09, 0.16]
       },
       {
-        label: 'GASTADO (CONF + A PAGAR)',
+        label: 'GASTADO TOTAL',
         val: fmtUsd(metrics.totalCommitted),
-        sub: `Conf: ${fmtUsd(metrics.totalConfirmed)}`,
+        sub: `Conf: ${fmtUsd(metrics.totalConfirmed)} · Est: ${fmtUsd(metrics.totalEstimatedActivities)}`,
         color: [0.06, 0.09, 0.16]
       },
       {
@@ -391,7 +391,7 @@
     pdf.drawText('Categoría', M + 6, pdf.y - 12, { size: 8, bold: true });
     pdf.drawRightText('Presup.', M + 210, pdf.y - 12, { size: 8, bold: true });
     pdf.drawRightText('Confirmado', M + 285, pdf.y - 12, { size: 8, bold: true });
-    pdf.drawRightText('A pagar', M + 355, pdf.y - 12, { size: 8, bold: true });
+    pdf.drawRightText('A pagar + Est.', M + 355, pdf.y - 12, { size: 8, bold: true });
     pdf.drawRightText('Total USD', M + 425, pdf.y - 12, { size: 8, bold: true });
     pdf.drawRightText('Ahorro / Exc.', M + W - 6, pdf.y - 12, { size: 8, bold: true });
     pdf.y -= 18;
@@ -411,7 +411,7 @@
       pdf.drawText(cat.category, M + 6, pdf.y - 12, { size: 8.2, bold: true });
       pdf.drawRightText(hasBudget ? fmtUsd(cat.budget) : '—', M + 210, pdf.y - 12, { size: 8.1 });
       pdf.drawRightText(fmtUsd(cat.confirmed), M + 285, pdf.y - 12, { size: 8.1, color: [0.02, 0.52, 0.35] });
-      pdf.drawRightText(fmtUsd(cat.pending), M + 355, pdf.y - 12, { size: 8.1, color: [0.75, 0.42, 0.03] });
+      pdf.drawRightText(fmtUsd(Number(cat.pending || 0) + Number(cat.estimated || 0)), M + 355, pdf.y - 12, { size: 8.1, color: [0.75, 0.42, 0.03] });
       pdf.drawRightText(fmtUsd(cat.total), M + 425, pdf.y - 12, { size: 8.1, bold: true });
       pdf.drawRightText(difText, M + W - 6, pdf.y - 12, { size: 7.7, bold: hasBudget, color: difColor });
       pdf.y -= 17;
@@ -423,7 +423,7 @@
     pdf.drawText('TOTAL GENERAL', M + 6, pdf.y - 12, { size: 8.2, bold: true });
     pdf.drawRightText(totalCatBudget > 0 ? fmtUsd(totalCatBudget) : '—', M + 210, pdf.y - 12, { size: 8.2, bold: true });
     pdf.drawRightText(fmtUsd(metrics.totalConfirmed), M + 285, pdf.y - 12, { size: 8.2, bold: true });
-    pdf.drawRightText(fmtUsd(metrics.totalPending), M + 355, pdf.y - 12, { size: 8.2, bold: true });
+    pdf.drawRightText(fmtUsd(metrics.totalPending + metrics.totalEstimatedActivities), M + 355, pdf.y - 12, { size: 8.2, bold: true });
     pdf.drawRightText(fmtUsd(metrics.totalCommitted), M + 425, pdf.y - 12, { size: 8.2, bold: true });
     pdf.drawRightText(
       totalCatBudget > 0 ? `${totalCatDiff >= 0 ? '+' : ''}${fmtUsd(totalCatDiff)}` : '—',
@@ -448,7 +448,7 @@
       pdf.drawText('Destino / Nota', M + 102, pdf.y - 12, { size: 8, bold: true });
       pdf.drawRightText('Presup.', M + 295, pdf.y - 12, { size: 8, bold: true });
       pdf.drawRightText('Conf.', M + 355, pdf.y - 12, { size: 8, bold: true });
-      pdf.drawRightText('A pagar', M + 415, pdf.y - 12, { size: 8, bold: true });
+      pdf.drawRightText('A pagar + Est.', M + 415, pdf.y - 12, { size: 8, bold: true });
       pdf.drawRightText('Saldo día', M + W - 6, pdf.y - 12, { size: 8, bold: true });
       pdf.y -= 18;
     };
@@ -468,7 +468,7 @@
       pdf.drawText(truncate(d.city || d.notes || '—', 26), M + 102, pdf.y - 12, { size: 8 });
       pdf.drawRightText(fmtUsd(d.dailyBudgetUsd), M + 295, pdf.y - 12, { size: 8 });
       pdf.drawRightText(fmtUsd(d.confirmedUsd), M + 355, pdf.y - 12, { size: 8 });
-      pdf.drawRightText(fmtUsd(d.pendingUsd), M + 415, pdf.y - 12, { size: 8 });
+      pdf.drawRightText(fmtUsd(Number(d.pendingUsd || 0) + Number(d.estimatedDayUsd || 0)), M + 415, pdf.y - 12, { size: 8 });
       pdf.drawRightText(balText, M + W - 6, pdf.y - 12, { size: 7.7, bold: true, color: balColor });
       pdf.y -= 18;
     });
@@ -477,7 +477,7 @@
 
     // SECCIÓN 3: DETALLE COMPLETO DE ACTIVIDADES / RESERVAS (CONFIRMADO Y A PAGAR)
     pdf.ensureSpace(70);
-    pdf.drawText('3. Detalle de Actividades y Reservas (Confirmadas y A pagar)', M, pdf.y, {
+    pdf.drawText('3. Detalle de Actividades y Reservas (Confirmadas, A pagar y Estimadas)', M, pdf.y, {
       size: 11,
       bold: true,
       color: [0.06, 0.14, 0.31]
@@ -496,7 +496,7 @@
     };
 
     const committedActs = [...state.activities]
-      .filter((a) => a.status === 'confirmado' || a.status === 'a_pagar')
+      .filter((a) => a.status === 'confirmado' || a.status === 'a_pagar' || a.status === 'estimado')
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
 
     if (committedActs.length === 0) {
@@ -516,10 +516,11 @@
           pdf.drawText(ln, M + 80, pdf.y - 11 - idx * 10, { size: 7.8, bold: idx === 0 });
         });
         const isConf = act.status === 'confirmado';
-        pdf.drawText(isConf ? 'Confirmado' : 'A pagar', M + 275, pdf.y - 12, {
+        const isEst = act.status === 'estimado';
+        pdf.drawText(isConf ? 'Confirmado' : isEst ? 'Estimado' : 'A pagar', M + 275, pdf.y - 12, {
           size: 7.7,
           bold: true,
-          color: isConf ? [0.02, 0.52, 0.35] : [0.75, 0.42, 0.03]
+          color: isConf ? [0.02, 0.52, 0.35] : isEst ? [0.22, 0.19, 0.64] : [0.75, 0.42, 0.03]
         });
         pdf.drawRightText(fmtOrig(act.amount, act.currency), M + 385, pdf.y - 12, { size: 7.8 });
         pdf.drawRightText(act.currency === 'USD' ? '1.00' : fmtNum(act.exchangeRate, 2), M + 444, pdf.y - 12, {
@@ -534,7 +535,7 @@
 
     // SECCIÓN 4: ACTIVIDADES PLANIFICADAS (ESTIMADAS SIN CONFIRMAR)
     pdf.ensureSpace(70);
-    pdf.drawText('4. Actividades Planificadas (Estimadas sin confirmar pago)', M, pdf.y, {
+    pdf.drawText('4. Actividades Estimadas (incluidas en el gasto, falta confirmar el pago)', M, pdf.y, {
       size: 11,
       bold: true,
       color: [0.06, 0.14, 0.31]

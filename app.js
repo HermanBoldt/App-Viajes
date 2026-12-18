@@ -24,6 +24,7 @@
     createSampleTripData,
     createEmptyTripData
   } = window.ViajeSeed;
+  const { STATUS, countsAsSpending, isGlobalActivity, computeTripBudget } = window.ViajeBudget;
 
   const WEEKDAYS_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const MONTHS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -414,6 +415,7 @@
     const merged = { version: 2 };
 
     [
+      'globalBudgetUsd',
       'tripName',
       'startDate',
       'endDate',
@@ -647,9 +649,10 @@
         }
       }
 
-      if (status !== 'confirmado' && status !== 'a_pagar') {
+      if (status !== 'confirmado' && status !== 'a_pagar' && status !== 'suspendido') {
         status = 'estimado';
       }
+      const prevStatus = ['confirmado', 'a_pagar', 'estimado'].includes(a.statusBeforeSuspend) ? a.statusBeforeSuspend : null;
 
       return {
         id: a.id || uid('act'),
@@ -662,7 +665,9 @@
         exchangeRate,
         amountUsd: round2(amountUsd),
         status,
-        notes
+        notes,
+        isGlobal: a.isGlobal === true,
+        ...(status === 'suspendido' && prevStatus ? { statusBeforeSuspend: prevStatus } : {})
       };
     });
 
@@ -683,7 +688,8 @@
         exchangeRate: rate,
         amountUsd: round2(e.amountUsd != null ? e.amountUsd : cur === 'USD' ? orig : orig / rate),
         status: e.status === 'a_pagar' ? 'a_pagar' : 'confirmado',
-        notes: e.notes || ''
+        notes: e.notes || '',
+        isGlobal: false
       });
     });
 
@@ -692,8 +698,19 @@
       categoryBudgets[c.id] = round2(Number((s.categoryBudgets && s.categoryBudgets[c.id]) || 0));
     });
 
+    const days = (Array.isArray(s.days) ? s.days : []).map((d) => ({ ...d, isClosed: d.isClosed === true }));
+
+    // Monto global del viaje. En versiones anteriores no existía: el total era la suma de los
+    // presupuestos de cada día, así que se toma esa suma para no cambiar el total.
+    let globalBudgetUsd = Number(s.globalBudgetUsd);
+    if (!Number.isFinite(globalBudgetUsd)) {
+      const sumDays = days.reduce((acc, d) => acc + Number(d.dailyBudgetUsd || 0), 0);
+      globalBudgetUsd = sumDays > 0 ? sumDays : Number(s.defaultDailyBudgetUsd || 150) * Math.max(1, days.length);
+    }
+
     return {
       version: 2,
+      globalBudgetUsd: round2(Math.max(0, globalBudgetUsd)),
       tripName: s.tripName || 'Mi Viaje',
       startDate: s.startDate || toIsoDate(new Date()),
       endDate: s.endDate || toIsoDate(new Date()),
@@ -702,7 +719,7 @@
       includePendingInBalance: s.includePendingInBalance !== false,
       isClosed: Boolean(s.isClosed),
       closedAt: s.closedAt || null,
-      days: Array.isArray(s.days) ? s.days : [],
+      days,
       exchangeRates: Array.isArray(s.exchangeRates) ? s.exchangeRates : [],
       categoryBudgets,
       activities: unified
@@ -770,15 +787,48 @@
   }
 
   function statusLabel(status) {
-    if (status === 'confirmado') return '✓ Confirmado';
-    if (status === 'a_pagar') return '⏳ A pagar';
+    if (status === STATUS.CONFIRMADO) return '✓ Confirmado';
+    if (status === STATUS.A_PAGAR) return '⏳ A pagar';
+    if (status === STATUS.SUSPENDIDO) return '⛔ Suspendido';
     return '📌 Estimado';
   }
 
   function statusBadgeClass(status) {
-    if (status === 'confirmado') return 'badge-confirmed';
-    if (status === 'a_pagar') return 'badge-pending';
+    if (status === STATUS.CONFIRMADO) return 'badge-confirmed';
+    if (status === STATUS.A_PAGAR) return 'badge-pending';
+    if (status === STATUS.SUSPENDIDO) return 'badge-suspended';
     return 'badge-estimated';
+  }
+
+  function tripDateSet() {
+    return new Set(state.days.map((d) => d.date));
+  }
+
+  // Clase visual de una actividad en el calendario (estado + si es global)
+  function activityCardClass(act, tripDates) {
+    let cls = 'is-estimated';
+    if (act.status === STATUS.CONFIRMADO) cls = 'is-confirmed';
+    else if (act.status === STATUS.A_PAGAR) cls = 'is-pending';
+    else if (act.status === STATUS.SUSPENDIDO) cls = 'is-suspended';
+    return isGlobalActivity(act, tripDates || tripDateSet()) ? `${cls} is-global` : cls;
+  }
+
+  // ---------- DÍAS CERRADOS ----------
+  function findDay(dateIso) {
+    return state.days.find((d) => d.date === dateIso) || null;
+  }
+
+  function isDayClosed(dateIso) {
+    const day = findDay(dateIso);
+    return Boolean(day && day.isClosed);
+  }
+
+  // Un día cerrado no admite cambios de gastos hasta reabrirlo. Devuelve true si bloqueó la acción.
+  function guardClosedDay(dateIso) {
+    const day = findDay(dateIso);
+    if (!day || !day.isClosed) return false;
+    showToast(`El Día ${day.dayNumber} está cerrado. Tocá "Abrir día" para modificar sus gastos.`, 'warning');
+    return true;
   }
 
   // ---------- COTIZACIONES ----------
@@ -829,13 +879,25 @@
 
   // ---------- CÁLCULOS EN TIEMPO REAL ----------
   function computeMetrics() {
-    const totalBudget = round2(state.days.reduce((acc, d) => acc + Number(d.dailyBudgetUsd || 0), 0));
-    const avgDailyBudget = state.days.length ? round2(totalBudget / state.days.length) : 0;
+    const tripDates = tripDateSet();
+
+    // Presupuesto diario, repartos y saldo global: todo sale de la función pura de budget.js
+    const budget = computeTripBudget({
+      globalBudgetUsd: state.globalBudgetUsd,
+      days: state.days,
+      activities: state.activities
+    });
+    const budgetByDate = {};
+    budget.days.forEach((d) => {
+      budgetByDate[d.date] = d;
+    });
 
     let totalConfirmed = 0;
     let totalPending = 0;
     let totalEstimatedActivities = 0;
     let estimatedCount = 0;
+    let totalSuspended = 0;
+    let suspendedCount = 0;
 
     const categoryMap = {};
     CATEGORIES.forEach((c) => {
@@ -845,6 +907,7 @@
         color: c.color,
         confirmed: 0,
         pending: 0,
+        estimated: 0,
         total: 0,
         count: 0
       };
@@ -861,19 +924,27 @@
       dayActivitiesMap[act.date].push(act);
 
       const usd = Number(act.amountUsd || 0);
-      if (act.status === 'estimado') {
-        totalEstimatedActivities += usd;
-        estimatedCount += 1;
+      if (act.status === STATUS.SUSPENDIDO) {
+        totalSuspended += usd;
+        suspendedCount += 1;
         return;
       }
 
-      const isConf = act.status === 'confirmado';
-      if (isConf) totalConfirmed += usd;
-      else totalPending += usd;
+      // Confirmado, A pagar y Estimado siempre son gasto (ver countsAsSpending en budget.js)
+      let bucket = 'pending';
+      if (act.status === STATUS.CONFIRMADO) {
+        bucket = 'confirmed';
+        totalConfirmed += usd;
+      } else if (act.status === STATUS.ESTIMADO) {
+        bucket = 'estimated';
+        totalEstimatedActivities += usd;
+        estimatedCount += 1;
+      } else {
+        totalPending += usd;
+      }
 
       if (categoryMap[act.category]) {
-        if (isConf) categoryMap[act.category].confirmed += usd;
-        else categoryMap[act.category].pending += usd;
+        categoryMap[act.category][bucket] += usd;
         categoryMap[act.category].total += usd;
         categoryMap[act.category].count += 1;
       }
@@ -888,40 +959,43 @@
     totalConfirmed = round2(totalConfirmed);
     totalPending = round2(totalPending);
     totalEstimatedActivities = round2(totalEstimatedActivities);
-    const totalCommitted = round2(totalConfirmed + totalPending);
-    const totalCounted = state.includePendingInBalance ? totalCommitted : totalConfirmed;
-    const remainingTrip = round2(totalBudget - totalCounted);
+    totalSuspended = round2(totalSuspended);
+    // Comprometido = todo lo cargado que no está suspendido (confirmado + a pagar + estimado)
+    const totalCommitted = round2(totalConfirmed + totalPending + totalEstimatedActivities);
+    const totalCounted = budget.totalSpentUsd;
+    const remainingTrip = budget.remainingUsd;
 
-    let runningBalanceUsd = 0;
+    const sumUsd = (list) => round2(list.reduce((acc, a) => acc + Number(a.amountUsd || 0), 0));
+
     const daySummaries = state.days.map((day) => {
+      const b = budgetByDate[day.date];
       const acts = dayActivitiesMap[day.date] || [];
-
-      const confirmedUsd = round2(
-        acts.filter((a) => a.status === 'confirmado').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
-      );
-      const pendingUsd = round2(
-        acts.filter((a) => a.status === 'a_pagar').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
-      );
-      const estimatedDayUsd = round2(
-        acts.filter((a) => a.status === 'estimado').reduce((s, a) => s + Number(a.amountUsd || 0), 0)
-      );
-
-      const committedUsd = round2(confirmedUsd + pendingUsd);
-      const countedUsd = state.includePendingInBalance ? committedUsd : confirmedUsd;
-      const budget = round2(day.dailyBudgetUsd || 0);
-      const balanceUsd = round2(budget - countedUsd);
-      runningBalanceUsd = round2(runningBalanceUsd + balanceUsd);
+      const dailyActs = acts.filter((a) => !isGlobalActivity(a, tripDates));
+      const globalActs = acts.filter((a) => isGlobalActivity(a, tripDates));
+      const confirmedUsd = sumUsd(dailyActs.filter((a) => a.status === STATUS.CONFIRMADO));
+      const pendingUsd = sumUsd(dailyActs.filter((a) => a.status === STATUS.A_PAGAR));
 
       return {
         ...day,
-        dailyBudgetUsd: budget,
+        isClosed: b.isClosed,
+        // "Presup" que se muestra = base + lo que llegó de otros días (excesos y sobrantes)
+        dailyBudgetUsd: b.availableUsd,
+        baseUsd: b.baseUsd,
+        excessInUsd: b.excessInUsd,
+        surplusInUsd: b.surplusInUsd,
         confirmedUsd,
         pendingUsd,
-        committedUsd,
-        countedUsd,
-        balanceUsd,
-        runningBalanceUsd,
-        estimatedDayUsd,
+        committedUsd: round2(confirmedUsd + pendingUsd),
+        countedUsd: b.spentUsd,
+        balanceUsd: b.balanceUsd,
+        transferKind: b.transferKind,
+        transferOutUsd: b.transferOutUsd,
+        transferRecipients: b.transferRecipients,
+        transferShareUsd: b.transferShareUsd,
+        netUsd: b.netUsd,
+        runningBalanceUsd: b.runningNetUsd,
+        estimatedDayUsd: sumUsd(dailyActs.filter((a) => a.status === STATUS.ESTIMADO)),
+        globalDayUsd: sumUsd(globalActs.filter((a) => countsAsSpending(a.status))),
         activities: acts
       };
     });
@@ -931,57 +1005,28 @@
       const baseTotal = totalCommitted > 0 ? totalCommitted : 1;
       const confirmed = round2(item.confirmed);
       const pending = round2(item.pending);
+      const estimated = round2(item.estimated);
       const total = round2(item.total);
-      const counted = state.includePendingInBalance ? total : confirmed;
-      const budget = round2((state.categoryBudgets && state.categoryBudgets[c.id]) || 0);
-      const balance = round2(budget - counted);
+      const counted = total;
+      const catBudget = round2((state.categoryBudgets && state.categoryBudgets[c.id]) || 0);
+      const balance = round2(catBudget - counted);
       return {
         ...item,
         confirmed,
         pending,
+        estimated,
         total,
         counted,
-        budget,
+        budget: catBudget,
         balance,
         percent: totalCommitted > 0 ? round2((item.total / baseTotal) * 100) : 0
       };
     });
 
-    const activeDays = daySummaries.filter((d) => d.countedUsd > 0);
-    const unspentDays = daySummaries.filter((d) => d.countedUsd === 0);
-    const accumulatedOnActive = round2(activeDays.reduce((s, d) => s + d.balanceUsd, 0));
-
-    let advisor = null;
-    if (state.days.length > 0) {
-      if (unspentDays.length > 0 && activeDays.length > 0) {
-        const unspentCurrentAvg = round2(
-          unspentDays.reduce((s, d) => s + d.dailyBudgetUsd, 0) / unspentDays.length
-        );
-        const suggestedPerUnspentDay = round2(remainingTrip / unspentDays.length);
-        const diffPerDay = round2(suggestedPerUnspentDay - unspentCurrentAvg);
-        advisor = {
-          hasUnspent: true,
-          activeCount: activeDays.length,
-          unspentCount: unspentDays.length,
-          accumulatedOnActive,
-          unspentCurrentAvg,
-          suggestedPerUnspentDay,
-          diffPerDay
-        };
-      } else if (activeDays.length > 0) {
-        advisor = {
-          hasUnspent: false,
-          activeCount: activeDays.length,
-          unspentCount: 0,
-          accumulatedOnActive,
-          remainingTrip
-        };
-      }
-    }
-
     return {
-      totalBudget,
-      avgDailyBudget,
+      budget,
+      totalBudget: budget.globalBudgetUsd,
+      avgDailyBudget: budget.baseDailyUsd,
       totalConfirmed,
       totalPending,
       totalCommitted,
@@ -989,11 +1034,47 @@
       remainingTrip,
       totalEstimatedActivities,
       estimatedCount,
+      totalSuspended,
+      suspendedCount,
       categoryTotals,
       currencyTotals: Object.values(currencyMap),
-      daySummaries,
-      advisor
+      daySummaries
     };
+  }
+
+  // Texto chico con el origen del presupuesto del día y a dónde fue su exceso o sobrante
+  function dayAdjustmentHtml(d) {
+    const parts = [];
+    if (d.excessInUsd !== 0 || d.surplusInUsd !== 0) {
+      let txt = `Base ${fmtUsd(d.baseUsd)}`;
+      if (d.excessInUsd !== 0) txt += ` · Excesos ${fmtSignedUsd(d.excessInUsd)}`;
+      if (d.surplusInUsd !== 0) txt += ` · Sobrantes ${fmtSignedUsd(d.surplusInUsd)}`;
+      parts.push(`<div class="day-adjust-note">${txt}</div>`);
+    }
+    if (d.transferKind === 'excess') {
+      parts.push(
+        `<div class="day-adjust-note is-out">↪ Exceso repartido entre ${d.transferRecipients} día(s) siguiente(s) (${fmtSignedUsd(d.transferShareUsd)} c/u)</div>`
+      );
+    } else if (d.transferKind === 'surplus') {
+      parts.push(
+        `<div class="day-adjust-note is-out">↪ Sobrante repartido entre ${d.transferRecipients} día(s) siguiente(s) (${fmtSignedUsd(d.transferShareUsd)} c/u)</div>`
+      );
+    } else if (d.balanceUsd < 0) {
+      parts.push(`<div class="day-adjust-note is-out">Sin días abiertos después: el exceso queda en el saldo global</div>`);
+    } else if (d.isClosed && d.balanceUsd > 0) {
+      parts.push(`<div class="day-adjust-note is-out">Sin días abiertos después: el sobrante queda en el saldo global</div>`);
+    }
+    if (d.globalDayUsd > 0) {
+      parts.push(`<div class="day-adjust-note">🌐 Globales en esta fecha: ${fmtUsd(d.globalDayUsd)} (no cuentan en el día)</div>`);
+    }
+    return parts.join('');
+  }
+
+  function dayCloseButtonHtml(d, sizeClass) {
+    const size = sizeClass || 'btn-xs';
+    return d.isClosed
+      ? `<button type="button" class="btn ${size} btn-outline day-toggle-btn" data-action="open-day" data-date="${d.date}" title="Reabrir el día para cargar o corregir gastos">🔓 Abrir día</button>`
+      : `<button type="button" class="btn ${size} btn-secondary day-toggle-btn" data-action="close-day" data-date="${d.date}" title="Dar el día por terminado: si sobró dinero, se reparte entre los días siguientes">🔒 Cerrar día</button>`;
   }
 
   // ---------- RENDERIZADO GLOBAL ----------
@@ -1022,72 +1103,84 @@
     }
 
     document.getElementById('kpiTotalBudget').textContent = fmtUsd(m.totalBudget);
-    document.getElementById('kpiBudgetMeta').textContent = `${state.days.length} días · Promedio ${fmtUsd(m.avgDailyBudget)}/día`;
+    document.getElementById('kpiBudgetMeta').textContent =
+      `${state.days.length} días · Base ${fmtUsd(m.budget.baseDailyUsd)}/día` +
+      (m.budget.globalActivitiesUsd > 0 ? ` · Globales ${fmtUsd(m.budget.globalActivitiesUsd)}` : '');
 
     const togglePending = document.getElementById('toggleIncludePending');
     togglePending.checked = state.includePendingInBalance;
 
-    document.getElementById('kpiSpentTitle').textContent = state.includePendingInBalance
-      ? 'Gastado / Comprometido'
-      : 'Gastado Confirmado';
+    document.getElementById('kpiSpentTitle').textContent = 'Gastado / Comprometido';
     document.getElementById('kpiTotalSpent').textContent = fmtUsd(m.totalCounted);
     document.getElementById('kpiConfirmedMeta').textContent = `Confirmado: ${fmtUsd(m.totalConfirmed)}`;
     document.getElementById('kpiPendingMeta').textContent = `A pagar: ${fmtUsd(m.totalPending)}`;
+    document.getElementById('kpiEstimatedSpentMeta').textContent = `Estimado: ${fmtUsd(m.totalEstimatedActivities)}`;
 
     const balCard = document.getElementById('kpiBalanceCard');
     balCard.classList.remove('is-positive', 'is-negative');
     balCard.classList.add(m.remainingTrip >= 0 ? 'is-positive' : 'is-negative');
 
     document.getElementById('kpiRemainingTrip').textContent = fmtSignedUsd(m.remainingTrip);
-    const activeBalance = m.advisor ? m.advisor.accumulatedOnActive : m.remainingTrip;
-    const statusText = activeBalance >= 0 ? 'Ahorro acumulado (a favor)' : 'Desvío acumulado (en contra)';
-    document.getElementById('kpiAccumulatedSavings').textContent = `${statusText}: ${fmtSignedUsd(activeBalance)}`;
+    const closedCount = m.daySummaries.filter((d) => d.isClosed).length;
+    document.getElementById('kpiAccumulatedSavings').textContent =
+      `Globales: ${fmtUsd(m.budget.globalActivitiesUsd)} · Días cerrados: ${closedCount} de ${state.days.length}`;
 
     document.getElementById('kpiEstimatedActivities').textContent = fmtUsd(m.totalEstimatedActivities);
-    document.getElementById('kpiEstimatedMeta').textContent = `${m.estimatedCount} actividad(es) estimada(s) · No descontadas`;
+    document.getElementById('kpiEstimatedMeta').textContent =
+      `${m.estimatedCount} actividad(es) estimada(s) · Incluidas en el gasto` +
+      (m.suspendedCount > 0 ? ` · ${m.suspendedCount} suspendida(s)` : '');
 
+    renderBudgetBanner(m);
+  }
+
+  // Aviso del estado del presupuesto (los repartos ya se aplican solos; esto solo informa)
+  function renderBudgetBanner(m) {
     const banner = document.getElementById('budgetAdvisorBanner');
-    const btnRebalance = document.getElementById('btnRebalanceDays');
     banner.classList.remove('hidden', 'advisor-good', 'advisor-warn', 'advisor-bad');
-
-    if (!m.advisor) {
+    if (!state.days.length) {
       banner.classList.add('hidden');
-    } else if (m.advisor.hasUnspent) {
-      const a = m.advisor;
-      btnRebalance.classList.remove('hidden');
-      if (a.suggestedPerUnspentDay < 0) {
-        banner.classList.add('advisor-bad');
-        document.getElementById('advisorIcon').textContent = '⚠️';
-        document.getElementById('advisorTitle').textContent = 'Presupuesto total excedido';
-        document.getElementById('advisorText').textContent =
-          `Llevás ${fmtSignedUsd(a.accumulatedOnActive)} en los ${a.activeCount} días con gastos y ya superaste el presupuesto total en ${fmtUsd(Math.abs(m.remainingTrip))}. Conviene ampliar el presupuesto total o ajustar reservas "A pagar".`;
-      } else if (a.diffPerDay < -5) {
-        banner.classList.add('advisor-warn');
-        document.getElementById('advisorIcon').textContent = '📉';
-        document.getElementById('advisorTitle').textContent = 'Recomendación: ajustar días siguientes';
-        document.getElementById('advisorText').textContent =
-          `En los ${a.activeCount} días con gastos acumulás ${fmtSignedUsd(a.accumulatedOnActive)}. Para los ${a.unspentCount} días restantes sin gastos, te quedan ${fmtUsd(a.suggestedPerUnspentDay)}/día (vs ${fmtUsd(a.unspentCurrentAvg)}/día asignados).`;
-      } else if (a.diffPerDay > 5) {
-        banner.classList.add('advisor-good');
-        document.getElementById('advisorIcon').textContent = '✨';
-        document.getElementById('advisorTitle').textContent = '¡Vas con saldo a favor!';
-        document.getElementById('advisorText').textContent =
-          `Ahorraste ${fmtSignedUsd(a.accumulatedOnActive)} en días activos. Podés ampliar los ${a.unspentCount} días restantes a ${fmtUsd(a.suggestedPerUnspentDay)}/día (actual: ${fmtUsd(a.unspentCurrentAvg)}/día).`;
-      } else {
-        banner.classList.add('advisor-good');
-        document.getElementById('advisorIcon').textContent = '✅';
-        document.getElementById('advisorTitle').textContent = 'Presupuesto equilibrado';
-        document.getElementById('advisorText').textContent =
-          `Tu saldo restante para los ${a.unspentCount} días sin gastos es de ${fmtUsd(a.suggestedPerUnspentDay)}/día (muy alineado con tus ${fmtUsd(a.unspentCurrentAvg)}/día previstos).`;
-      }
+      return;
+    }
+    const setBanner = (kind, icon, title, text) => {
+      banner.classList.add(kind);
+      document.getElementById('advisorIcon').textContent = icon;
+      document.getElementById('advisorTitle').textContent = title;
+      document.getElementById('advisorText').textContent = text;
+    };
+    const b = m.budget;
+    const dayList = (list) => list.map((d) => `Día ${d.dayNumber}`).join(', ');
+    const excessDays = m.daySummaries.filter((d) => d.transferKind === 'excess');
+    const surplusDays = m.daySummaries.filter((d) => d.transferKind === 'surplus');
+    const formula =
+      `Base diaria ${fmtUsd(b.baseDailyUsd)} = (monto global ${fmtUsd(b.globalBudgetUsd)}` +
+      (b.globalActivitiesUsd > 0 ? ` − globales ${fmtUsd(b.globalActivitiesUsd)}` : '') +
+      `) ÷ ${state.days.length} días.`;
+
+    if (m.remainingTrip < 0) {
+      setBanner(
+        'advisor-bad',
+        '⚠️',
+        'Presupuesto total excedido',
+        `Los gastos superan el monto global en ${fmtUsd(Math.abs(m.remainingTrip))}. Conviene ampliar el presupuesto, marcar gastos como suspendidos o revisar reservas "A pagar". ${formula}`
+      );
+    } else if (excessDays.length) {
+      const total = round2(excessDays.reduce((acc, d) => acc + Math.abs(d.transferOutUsd), 0));
+      setBanner(
+        'advisor-warn',
+        '📉',
+        'Excesos repartidos automáticamente',
+        `${dayList(excessDays)} se pasaron del presupuesto: ${fmtUsd(total)} se descontaron en partes iguales de los días siguientes abiertos. ${formula}`
+      );
+    } else if (surplusDays.length) {
+      const total = round2(surplusDays.reduce((acc, d) => acc + d.transferOutUsd, 0));
+      setBanner(
+        'advisor-good',
+        '✨',
+        'Sobrantes repartidos',
+        `Al cerrar ${dayList(surplusDays)} sobraron ${fmtUsd(total)}, que se sumaron en partes iguales a los días siguientes abiertos. ${formula}`
+      );
     } else {
-      btnRebalance.classList.add('hidden');
-      banner.classList.add(m.remainingTrip >= 0 ? 'advisor-good' : 'advisor-bad');
-      document.getElementById('advisorIcon').textContent = m.remainingTrip >= 0 ? '🏁' : '⚠️';
-      document.getElementById('advisorTitle').textContent =
-        m.remainingTrip >= 0 ? 'Balance general a favor' : 'Balance general excedido';
-      document.getElementById('advisorText').textContent =
-        `Todos los días tienen movimientos. Saldo acumulado del viaje: ${fmtSignedUsd(m.remainingTrip)}.`;
+      setBanner('advisor-good', '✅', 'Presupuesto equilibrado', `${formula} Saldo global: ${fmtSignedUsd(m.remainingTrip)}.`);
     }
   }
 
@@ -1126,7 +1219,9 @@
               <div class="category-bar-pending" style="width:${pendW.toFixed(2)}%"></div>
             </div>
             <div class="category-row-sub">
-              <span>Conf: <strong class="text-success">${fmtUsd(cat.confirmed)}</strong> · A pagar: <strong class="text-warning">${fmtUsd(cat.pending)}</strong></span>
+              <span>Conf: <strong class="text-success">${fmtUsd(cat.confirmed)}</strong> · A pagar: <strong class="text-warning">${fmtUsd(cat.pending)}</strong>${
+                cat.estimated > 0 ? ` · Estimado: <strong style="color:#3730a3;">${fmtUsd(cat.estimated)}</strong>` : ''
+              }</span>
               ${diffBadge}
             </div>
           </div>
@@ -1136,10 +1231,12 @@
 
     const confPct = m.totalCommitted > 0 ? (m.totalConfirmed / m.totalCommitted) * 100 : 0;
     const pendPct = m.totalCommitted > 0 ? (m.totalPending / m.totalCommitted) * 100 : 0;
+    const estPct = m.totalCommitted > 0 ? (m.totalEstimatedActivities / m.totalCommitted) * 100 : 0;
     document.getElementById('statusSummaryBox').innerHTML = `
-      <div class="status-meter" title="Confirmado vs A pagar">
+      <div class="status-meter" title="Confirmado vs A pagar vs Estimado">
         <div class="category-bar-confirmed" style="width:${confPct.toFixed(2)}%"></div>
         <div class="category-bar-pending" style="width:${pendPct.toFixed(2)}%"></div>
+        <div class="category-bar-estimated" style="width:${estPct.toFixed(2)}%"></div>
       </div>
       <div class="status-grid">
         <div class="status-tile confirmed">
@@ -1151,6 +1248,11 @@
           <div class="status-tile-label text-warning">A pagar (Reserva)</div>
           <div class="status-tile-val num">${fmtUsd(m.totalPending)}</div>
           <div class="status-tile-sub">${pendPct.toFixed(1)}% del comprometido</div>
+        </div>
+        <div class="status-tile estimated">
+          <div class="status-tile-label" style="color:#3730a3;">Estimado (Planificado)</div>
+          <div class="status-tile-val num">${fmtUsd(m.totalEstimatedActivities)}</div>
+          <div class="status-tile-sub">${estPct.toFixed(1)}% del comprometido</div>
         </div>
       </div>
       <div class="help-text">
@@ -1192,10 +1294,10 @@
         const pctUsed = d.dailyBudgetUsd > 0 ? Math.min(100, (d.countedUsd / d.dailyBudgetUsd) * 100) : (d.countedUsd > 0 ? 100 : 0);
         const barColor = isFavor ? '#059669' : '#dc2626';
         return `
-          <article class="day-summary-card ${isFavor ? 'day-under' : 'day-over'}">
+          <article class="day-summary-card ${isFavor ? 'day-under' : 'day-over'} ${d.isClosed ? 'is-day-closed' : ''}">
             <div class="day-card-head">
               <div>
-                <span class="day-badge">Día ${d.dayNumber} · ${fmtDateShort(d.date)}</span>
+                <span class="day-badge">Día ${d.dayNumber} · ${fmtDateShort(d.date)}${d.isClosed ? ' · 🔒 Cerrado' : ''}</span>
                 <div class="day-title">${escapeHtml(d.city || 'Sin destino asignado')}</div>
                 ${d.notes ? `<div class="day-city">${escapeHtml(d.notes)}</div>` : ''}
               </div>
@@ -1214,7 +1316,7 @@
                 <div class="day-metric-val num">${fmtUsd(d.countedUsd)}</div>
               </div>
               <div>
-                <div class="day-metric-label">Acumulado</div>
+                <div class="day-metric-label" title="Saldo acumulado hasta este día, después de los repartos">Acumulado</div>
                 <div class="day-metric-val num ${d.runningBalanceUsd >= 0 ? 'text-success' : 'text-danger'}">
                   ${fmtSignedUsd(d.runningBalanceUsd)}
                 </div>
@@ -1224,6 +1326,7 @@
             <div class="day-progress-track">
               <div class="day-progress-fill" style="width:${pctUsed.toFixed(1)}%; background:${barColor}"></div>
             </div>
+            ${dayAdjustmentHtml(d)}
 
             <div class="day-card-footer">
               <span>
@@ -1231,8 +1334,9 @@
                 ${d.estimatedDayUsd > 0 ? `<br/>Estimado: ${fmtUsd(d.estimatedDayUsd)}` : ''}
               </span>
               <div class="row-actions">
+                ${dayCloseButtonHtml(d)}
                 <button type="button" class="btn btn-xs btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
-                <button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>
+                ${d.isClosed ? '' : `<button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>`}
               </div>
             </div>
           </article>
@@ -1279,7 +1383,9 @@
 
     let weekBudget = 0;
     let weekSpent = 0;
+    let weekNet = 0;
     let weekEstimated = 0;
+    const tripDates = tripDateSet();
 
     const colsHtml = [];
     for (let i = 0; i < 7; i++) {
@@ -1303,6 +1409,7 @@
 
       weekBudget += dayInfo.dailyBudgetUsd;
       weekSpent += dayInfo.countedUsd;
+      weekNet += dayInfo.netUsd;
       weekEstimated += dayInfo.estimatedDayUsd;
 
       const isFavor = dayInfo.balanceUsd >= 0;
@@ -1312,17 +1419,18 @@
         ? acts
             .map((act) => {
               const cat = getCategoryObj(act.category);
-              const isConf = act.status === 'confirmado';
-              const isPending = act.status === 'a_pagar';
-              const cardClass = isConf ? 'is-confirmed' : isPending ? 'is-pending' : 'is-estimated';
+              const isConf = act.status === STATUS.CONFIRMADO;
+              const isSusp = act.status === STATUS.SUSPENDIDO;
+              const isGlobal = isGlobalActivity(act, tripDates);
               return `
-                <div class="cal-item ${cardClass}">
+                <div class="cal-item ${activityCardClass(act, tripDates)}">
                   <div class="cal-item-title">
                     <button type="button" class="cal-time-pill ${act.time ? '' : 'is-empty'}" data-action="edit-activity-time" data-id="${act.id}" title="Clic para cargar o editar el horario">
                       🕒 ${act.time ? escapeHtml(act.time) : 'Sin horario'}
                     </button>
                     ${cat.icon} ${escapeHtml(act.title)}
                   </div>
+                  ${isGlobal ? `<div class="cal-global-tag">🌐 Global · no cuenta en el día</div>` : ''}
                   <div class="cal-item-meta">
                     <span class="badge-inline ${statusBadgeClass(act.status)}">
                       ${statusLabel(act.status)}
@@ -1331,15 +1439,24 @@
                       ${act.currency === 'USD' ? fmtUsd(act.amountUsd) : `${fmtOrig(act.amount, act.currency)} (${fmtUsd(act.amountUsd)})`}
                     </strong>
                   </div>
+                  ${
+                    dayInfo.isClosed
+                      ? ''
+                      : `
+                  <label class="global-toggle global-toggle-sm">
+                    <input type="checkbox" data-global-toggle data-id="${act.id}" ${act.isGlobal ? 'checked' : ''} />
+                    Considerar global
+                  </label>
                   <div class="cal-item-actions">
                     ${
-                      !isConf
+                      !isConf && !isSusp
                         ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>`
                         : ''
                     }
                     <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
                     <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
-                  </div>
+                  </div>`
+                  }
                 </div>
               `;
             })
@@ -1347,7 +1464,7 @@
         : `<div class="help-text">Sin actividades o reservas</div>`;
 
       colsHtml.push(`
-        <div class="cal-day-col">
+        <div class="cal-day-col ${dayInfo.isClosed ? 'is-day-closed' : ''}">
           <div class="cal-day-header">
             <div class="cal-day-top">
               <span class="cal-weekday">Día ${dayInfo.dayNumber} · ${WEEKDAYS_ES[parseIsoDate(dateIso).getDay()]}</span>
@@ -1362,6 +1479,11 @@
               <div class="${isFavor ? 'text-success' : 'text-danger'}" style="font-weight:700;">
                 ${isFavor ? 'A favor' : 'En contra'}: ${fmtSignedUsd(dayInfo.balanceUsd)}
               </div>
+              ${dayAdjustmentHtml(dayInfo)}
+            </div>
+            <div class="cal-day-close-row">
+              ${dayInfo.isClosed ? '<span class="closed-tag">🔒 Día cerrado</span>' : ''}
+              ${dayCloseButtonHtml(dayInfo)}
             </div>
           </div>
 
@@ -1371,18 +1493,24 @@
           </div>
 
           <div class="cal-day-footer">
-            <button type="button" class="btn btn-primary" data-action="add-activity-date" data-date="${dateIso}">+ Actividad / Reserva</button>
+            ${
+              dayInfo.isClosed
+                ? `<div class="help-text" style="text-align:center;">Día cerrado: abrilo para cargar o corregir gastos.</div>`
+                : `<button type="button" class="btn btn-primary" data-action="add-activity-date" data-date="${dateIso}">+ Actividad / Reserva</button>`
+            }
           </div>
         </div>
       `);
     }
 
-    const weekBal = round2(weekBudget - weekSpent);
+    // Saldo neto: lo que queda en los días de la semana después de pasar excesos y sobrantes
+    const weekBal = round2(weekNet);
     document.getElementById('weekSummaryBar').innerHTML = `
       <span><strong>Presupuesto semana:</strong> ${fmtUsd(weekBudget)}</span>
       <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(weekSpent)}</span>
-      <span><strong>Saldo semana:</strong> <strong class="${weekBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(weekBal)} (${weekBal >= 0 ? 'a favor' : 'en contra'})</strong></span>
-      <span><strong>Estimado sin confirmar:</strong> ${fmtUsd(weekEstimated)}</span>
+      <span title="Lo que queda en estos días después de repartir excesos y sobrantes"><strong>Saldo neto semana:</strong> <strong class="${weekBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(weekBal)} (${weekBal >= 0 ? 'a favor' : 'en contra'})</strong></span>
+      <span><strong>Saldo global del viaje:</strong> <strong class="${m.remainingTrip >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(m.remainingTrip)}</strong></span>
+      <span><strong>Estimado (incluido en el gasto):</strong> ${fmtUsd(weekEstimated)}</span>
     `;
 
     document.getElementById('weeklyCalendarGrid').innerHTML = colsHtml.join('');
@@ -1412,18 +1540,20 @@
       <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(d.countedUsd)}</span>
       <span><strong>Saldo del día:</strong> <strong class="${isFavor ? 'text-success' : 'text-danger'}">${fmtSignedUsd(d.balanceUsd)} (${isFavor ? 'a favor' : 'en contra'})</strong></span>
       <span><strong>Estimado:</strong> ${fmtUsd(d.estimatedDayUsd)}</span>
+      ${d.isClosed ? '<span><strong>🔒 Día cerrado</strong></span>' : ''}
     `;
 
+    const tripDates = tripDateSet();
     const acts = [...d.activities].sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
     const actsHtml = acts.length
       ? acts
           .map((act) => {
             const cat = getCategoryObj(act.category);
-            const isConf = act.status === 'confirmado';
-            const isPending = act.status === 'a_pagar';
-            const cardClass = isConf ? 'is-confirmed' : isPending ? 'is-pending' : 'is-estimated';
+            const isConf = act.status === STATUS.CONFIRMADO;
+            const isSusp = act.status === STATUS.SUSPENDIDO;
+            const isGlobal = isGlobalActivity(act, tripDates);
             return `
-              <div class="cal-item ${cardClass}">
+              <div class="cal-item ${activityCardClass(act, tripDates)}">
                 <div class="cal-item-title" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
                   <div>
                     <button type="button" class="cal-time-pill ${act.time ? '' : 'is-empty'}" data-action="edit-activity-time" data-id="${act.id}">
@@ -1434,13 +1564,22 @@
                   <strong class="num">${act.currency === 'USD' ? fmtUsd(act.amountUsd) : `${fmtOrig(act.amount, act.currency)} (${fmtUsd(act.amountUsd)})`}</strong>
                 </div>
                 ${act.notes ? `<div class="help-text">${escapeHtml(act.notes)}</div>` : ''}
+                ${isGlobal ? `<div class="cal-global-tag">🌐 Global · se descuenta del monto global, no del día</div>` : ''}
                 <div class="cal-item-meta">
                   <span class="badge-inline ${statusBadgeClass(act.status)}">${statusLabel(act.status)}</span>
+                  ${
+                    d.isClosed
+                      ? ''
+                      : `<label class="global-toggle global-toggle-sm">
+                    <input type="checkbox" data-global-toggle data-id="${act.id}" ${act.isGlobal ? 'checked' : ''} />
+                    Considerar global
+                  </label>
                   <div class="cal-item-actions">
-                    ${!isConf ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>` : ''}
+                    ${!isConf && !isSusp ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>` : ''}
                     <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
                     <button type="button" class="btn btn-xs btn-ghost text-danger" data-action="delete-activity" data-id="${act.id}">✕</button>
-                  </div>
+                  </div>`
+                  }
                 </div>
               </div>
             `;
@@ -1454,10 +1593,12 @@
           <div>
             <strong style="font-size:1rem;">Día ${d.dayNumber} · ${fmtDateShort(d.date)} (${d.date})</strong>
             ${d.notes ? `<div class="help-text">${escapeHtml(d.notes)}</div>` : ''}
+            ${dayAdjustmentHtml(d)}
           </div>
           <div class="row-actions">
+            ${dayCloseButtonHtml(d, 'btn-sm')}
             <button type="button" class="btn btn-sm btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
-            <button type="button" class="btn btn-sm btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad / Reserva</button>
+            ${d.isClosed ? '' : `<button type="button" class="btn btn-sm btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad / Reserva</button>`}
           </div>
         </div>
         <div class="daily-cal-list">${actsHtml}</div>
@@ -1490,6 +1631,7 @@
 
     let monthBudget = 0;
     let monthSpent = 0;
+    let monthNet = 0;
     let monthEst = 0;
 
     const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
@@ -1515,6 +1657,7 @@
 
       monthBudget += info.dailyBudgetUsd;
       monthSpent += info.countedUsd;
+      monthNet += info.netUsd;
       monthEst += info.estimatedDayUsd;
       const isFavor = info.balanceUsd >= 0;
 
@@ -1529,7 +1672,7 @@
         <div class="monthly-cell">
           <div class="monthly-cell-head">
             <button type="button" class="monthly-day-link" data-action="open-day-view" data-date="${dateIso}" title="Ver detalle del día">
-              ${dayNum} · Día ${info.dayNumber}
+              ${dayNum} · Día ${info.dayNumber}${info.isClosed ? ' 🔒' : ''}
             </button>
             <span class="${isFavor ? 'text-success' : 'text-danger'} num" style="font-weight:700;font-size:0.72rem;">
               ${fmtSignedUsd(info.balanceUsd)}
@@ -1540,11 +1683,11 @@
       `);
     }
 
-    const monthBal = round2(monthBudget - monthSpent);
+    const monthBal = round2(monthNet);
     document.getElementById('weekSummaryBar').innerHTML = `
       <span><strong>Presupuesto del mes:</strong> ${fmtUsd(monthBudget)}</span>
       <span><strong>Gastado / Comprometido:</strong> ${fmtUsd(monthSpent)}</span>
-      <span><strong>Saldo del mes:</strong> <strong class="${monthBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(monthBal)}</strong></span>
+      <span title="Lo que queda en estos días después de repartir excesos y sobrantes"><strong>Saldo neto del mes:</strong> <strong class="${monthBal >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(monthBal)}</strong></span>
       <span><strong>Estimado:</strong> ${fmtUsd(monthEst)}</span>
     `;
 
@@ -1575,39 +1718,58 @@
       })
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
 
-    const sumConf = round2(filtered.filter((a) => a.status === 'confirmado').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
-    const sumPend = round2(filtered.filter((a) => a.status === 'a_pagar').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
-    const sumEst = round2(filtered.filter((a) => a.status === 'estimado').reduce((s, a) => s + Number(a.amountUsd || 0), 0));
+    const tripDates = tripDateSet();
+    const sumBy = (pred) => round2(filtered.filter(pred).reduce((acc, a) => acc + Number(a.amountUsd || 0), 0));
+    const sumConf = sumBy((a) => a.status === STATUS.CONFIRMADO);
+    const sumPend = sumBy((a) => a.status === STATUS.A_PAGAR);
+    const sumEst = sumBy((a) => a.status === STATUS.ESTIMADO);
+    const sumSusp = sumBy((a) => a.status === STATUS.SUSPENDIDO);
+    const sumGlobal = sumBy((a) => isGlobalActivity(a, tripDates) && countsAsSpending(a.status));
 
     document.getElementById('activitiesFilterSummary').innerHTML = `
       <span>Mostrando <strong>${filtered.length}</strong> de ${state.activities.length} registros</span>
       <span class="text-success">Confirmado: <strong class="num">${fmtUsd(sumConf)}</strong></span>
       <span class="text-warning">A pagar: <strong class="num">${fmtUsd(sumPend)}</strong></span>
       <span style="color:#3730a3;">Estimado: <strong class="num">${fmtUsd(sumEst)}</strong></span>
+      ${sumSusp > 0 ? `<span class="text-muted">Suspendido: <strong class="num">${fmtUsd(sumSusp)}</strong></span>` : ''}
+      <span style="color:#0e7490;">Globales: <strong class="num">${fmtUsd(sumGlobal)}</strong></span>
     `;
 
     const tbody = document.getElementById('activitiesTableBody');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-muted" style="text-align:center;padding:24px;">No hay actividades o reservas que coincidan con los filtros actuales.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px;">No hay actividades o reservas que coincidan con los filtros actuales.</td></tr>`;
       return;
     }
 
-    const dayNumMap = {};
+    const dayByDate = {};
     state.days.forEach((d) => {
-      dayNumMap[d.date] = d.dayNumber;
+      dayByDate[d.date] = d;
     });
 
     tbody.innerHTML = filtered
       .map((act) => {
         const catObj = getCategoryObj(act.category);
-        const isConf = act.status === 'confirmado';
-        const isPend = act.status === 'a_pagar';
-        const btnCls = isConf ? 'is-confirmed' : isPend ? 'is-pending' : 'is-estimated';
-        const dayBadge = dayNumMap[act.date] ? `Día ${dayNumMap[act.date]} · ` : '';
+        const isConf = act.status === STATUS.CONFIRMADO;
+        const isPend = act.status === STATUS.A_PAGAR;
+        const isSusp = act.status === STATUS.SUSPENDIDO;
+        const btnCls = isConf ? 'is-confirmed' : isPend ? 'is-pending' : isSusp ? 'is-suspended' : 'is-estimated';
+        const day = dayByDate[act.date];
+        const dayBadge = day ? `Día ${day.dayNumber} · ` : '';
+        const outOfRange = !day;
+        const isGlobal = isGlobalActivity(act, tripDates);
+        let statusAction = 'confirm-activity';
+        let statusTitle = 'Clic para confirmar pago y monto real';
+        if (isConf) {
+          statusAction = 'toggle-activity-status';
+          statusTitle = 'Clic para pasar a A pagar';
+        } else if (isSusp) {
+          statusAction = 'reactivate-activity';
+          statusTitle = 'Clic para reactivar (vuelve a contar como gasto)';
+        }
         return `
-          <tr>
+          <tr class="${isSusp ? 'row-suspended' : ''} ${isGlobal ? 'row-global' : ''}">
             <td>
-              <div style="font-weight:600">${dayBadge}${fmtDateShort(act.date)}</div>
+              <div style="font-weight:600">${dayBadge}${fmtDateShort(act.date)}${day && day.isClosed ? ' <span title="Día cerrado">🔒</span>' : ''}</div>
               <div class="help-text">${act.date}${act.time ? ` · 🕒 ${escapeHtml(act.time)}` : ''}</div>
             </td>
             <td>
@@ -1620,9 +1782,9 @@
             <td>
               <button type="button"
                 class="status-toggle-btn ${btnCls}"
-                data-action="${isConf ? 'toggle-activity-status' : 'confirm-activity'}"
+                data-action="${statusAction}"
                 data-id="${act.id}"
-                title="${isConf ? 'Clic para pasar a A pagar' : 'Clic para confirmar pago y monto real'}">
+                title="${statusTitle}">
                 ${statusLabel(act.status)}
               </button>
             </td>
@@ -1631,12 +1793,28 @@
               ${act.currency === 'USD' ? '1.00' : `1 USD = ${fmtNum(act.exchangeRate, act.currency === 'ARS' ? 2 : 4)}`}
             </td>
             <td class="num"><strong>${fmtUsd(act.amountUsd)}</strong></td>
+            <td class="global-col">
+              <label class="global-toggle" title="${
+                outOfRange
+                  ? 'Fuera de los días del viaje: siempre se descuenta del monto global'
+                  : 'Marcado: se descuenta del monto global del viaje y no cuenta en el gasto del día'
+              }">
+                <input type="checkbox" data-global-toggle data-id="${act.id}" ${isGlobal ? 'checked' : ''} ${outOfRange ? 'disabled' : ''} />
+                Considerar global
+              </label>
+              ${outOfRange ? '<div class="help-text">Fuera del viaje: siempre global</div>' : ''}
+            </td>
             <td class="actions-col">
               <div class="row-actions">
                 ${
-                  !isConf
+                  !isConf && !isSusp
                     ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar pago</button>`
                     : ''
+                }
+                ${
+                  isSusp
+                    ? `<button type="button" class="btn btn-xs btn-outline" data-action="reactivate-activity" data-id="${act.id}" title="Vuelve a contar como gasto">↺ Reactivar</button>`
+                    : `<button type="button" class="btn btn-xs btn-ghost" data-action="suspend-activity" data-id="${act.id}" title="Suspender o cancelar: deja de contar como gasto">⛔ Suspender</button>`
                 }
                 <button type="button" class="btn btn-xs btn-warning-soft" data-action="replace-activity" data-id="${act.id}" title="Reemplazar tarifa o reserva por un cambio">Reemplazar</button>
                 <button type="button" class="btn btn-xs btn-outline" data-action="edit-activity" data-id="${act.id}">Editar</button>
@@ -1772,6 +1950,10 @@
     }).join('');
     document.getElementById('cfgCategoryTotalBadge').textContent = `Total: ${fmtUsd(catBudgetSum)}`;
 
+    const summaryByDate = {};
+    computeMetrics().daySummaries.forEach((d) => {
+      summaryByDate[d.date] = d;
+    });
     const list = document.getElementById('itineraryConfigList');
     list.innerHTML = state.days
       .map((d) => {
@@ -1823,8 +2005,8 @@
                 <div class="help-text">${escapeHtml(d.city || 'Sin destino')} ${d.notes ? `· ${escapeHtml(d.notes)}` : ''}</div>
               </div>
               <div class="row-actions" style="align-items:center;">
-                <span class="pill-note num">${fmtUsd(d.dailyBudgetUsd)}</span>
-                <button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>
+                <span class="pill-note num" title="Presupuesto del día (automático)">${fmtUsd(summaryByDate[d.date] ? summaryByDate[d.date].dailyBudgetUsd : 0)}</span>
+                ${d.isClosed ? '<span class="pill-note">🔒 Cerrado</span>' : `<button type="button" class="btn btn-xs btn-primary" data-action="add-activity-date" data-date="${d.date}">+ Actividad</button>`}
                 <button type="button" class="btn btn-xs btn-outline" data-action="edit-day" data-date="${d.date}">Editar día</button>
               </div>
             </div>
@@ -1841,13 +2023,13 @@
     const mode = document.getElementById('cfgBudgetMode').value;
     const input = document.getElementById('cfgBudgetValue');
     const label = document.getElementById('cfgBudgetValueLabel');
-    const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+    const globalTotal = round2(state.globalBudgetUsd || 0);
     if (mode === 'total') {
       label.textContent = 'Presupuesto total del viaje (USD)';
-      input.value = currentTotal || round2(state.defaultDailyBudgetUsd * Math.max(1, state.days.length));
+      input.value = globalTotal;
     } else {
-      label.textContent = 'Presupuesto diario base (USD/día)';
-      input.value = state.defaultDailyBudgetUsd;
+      label.textContent = 'Presupuesto diario base (USD/día) · total = diario × días';
+      input.value = round2(globalTotal / Math.max(1, state.days.length));
     }
   }
 
@@ -1864,6 +2046,7 @@
           <td class="num">${c.budget > 0 ? fmtUsd(c.budget) : '—'}</td>
           <td class="num text-success">${fmtUsd(c.confirmed)}</td>
           <td class="num text-warning">${fmtUsd(c.pending)}</td>
+          <td class="num" style="color:#3730a3;">${fmtUsd(c.estimated)}</td>
           <td class="num"><strong>${fmtUsd(c.total)}</strong></td>
           <td class="num ${c.budget > 0 ? (c.balance >= 0 ? 'text-success' : 'text-danger') : 'text-muted'}">
             ${c.budget > 0 ? `<strong>${fmtSignedUsd(c.balance)} (${c.balance >= 0 ? 'Ahorro' : 'Excedido'})</strong>` : '—'}
@@ -1878,7 +2061,7 @@
         const fav = d.balanceUsd >= 0;
         const actsTxt = d.activities
           .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))
-          .map((a) => `${a.time ? a.time + ' ' : ''}${a.title} (${a.status === 'confirmado' ? 'Conf' : a.status === 'a_pagar' ? 'A pagar' : 'Est'})`)
+          .map((a) => `${a.time ? a.time + ' ' : ''}${a.title} (${a.status === 'confirmado' ? 'Conf' : a.status === 'a_pagar' ? 'A pagar' : a.status === 'suspendido' ? 'Susp' : 'Est'})`)
           .join('; ');
         return `
           <tr>
@@ -1887,6 +2070,7 @@
             <td class="num">${fmtUsd(d.dailyBudgetUsd)}</td>
             <td class="num">${fmtUsd(d.confirmedUsd)}</td>
             <td class="num">${fmtUsd(d.pendingUsd)}</td>
+            <td class="num">${fmtUsd(d.estimatedDayUsd)}</td>
             <td class="num ${fav ? 'text-success' : 'text-danger'}"><strong>${fmtSignedUsd(d.balanceUsd)} (${fav ? 'A favor' : 'En contra'})</strong></td>
             <td class="help-text">${escapeHtml(actsTxt || '—')}</td>
           </tr>
@@ -1902,9 +2086,9 @@
           <div class="help-text">${state.days.length} días (${state.startDate} → ${state.endDate})</div>
         </div>
         <div class="closure-box">
-          <div class="closure-box-label">Gastado total (Conf + A pagar)</div>
+          <div class="closure-box-label">Gastado total (Conf + A pagar + Estimado)</div>
           <div class="closure-box-val num">${fmtUsd(m.totalCommitted)}</div>
-          <div class="help-text">Conf: ${fmtUsd(m.totalConfirmed)} · A pagar: ${fmtUsd(m.totalPending)}</div>
+          <div class="help-text">Conf: ${fmtUsd(m.totalConfirmed)} · A pagar: ${fmtUsd(m.totalPending)} · Estimado: ${fmtUsd(m.totalEstimatedActivities)}</div>
         </div>
         <div class="closure-box">
           <div class="closure-box-label">${isFavor ? 'Saldo a favor final' : 'Saldo en contra final'}</div>
@@ -1914,7 +2098,7 @@
         <div class="closure-box">
           <div class="closure-box-label">Actividades aún estimadas</div>
           <div class="closure-box-val num">${fmtUsd(m.totalEstimatedActivities)}</div>
-          <div class="help-text">${m.estimatedCount} actividad(es) sin confirmar pago</div>
+          <div class="help-text">${m.estimatedCount} actividad(es) sin confirmar pago · incluidas en el gasto</div>
         </div>
       </div>
 
@@ -1928,6 +2112,7 @@
                 <th class="num">Presupuestado</th>
                 <th class="num">Confirmado</th>
                 <th class="num">A pagar</th>
+                <th class="num">Estimado</th>
                 <th class="num">Total USD</th>
                 <th class="num">Ahorro / Excedido</th>
               </tr>
@@ -1948,6 +2133,7 @@
                 <th class="num">Presup.</th>
                 <th class="num">Conf.</th>
                 <th class="num">A pagar</th>
+                <th class="num">Estim.</th>
                 <th class="num">Saldo día</th>
                 <th>Actividades y reservas</th>
               </tr>
@@ -1963,14 +2149,14 @@
       : '🔒 Marcar viaje como cerrado';
 
     const actRowsPrint = [...state.activities]
-      .filter((a) => a.status !== 'estimado')
+      .filter((a) => a.status !== STATUS.SUSPENDIDO)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'))
       .map(
         (a) => `
         <tr>
           <td>${a.date}${a.time ? ' ' + escapeHtml(a.time) : ''}</td>
           <td>${escapeHtml(a.title)} (${escapeHtml(a.category)})</td>
-          <td>${a.status === 'confirmado' ? 'Confirmado' : 'A pagar'}</td>
+          <td>${a.status === 'confirmado' ? 'Confirmado' : a.status === 'a_pagar' ? 'A pagar' : 'Estimado'}</td>
           <td class="num">${fmtOrig(a.amount, a.currency)}</td>
           <td class="num">${a.currency === 'USD' ? '1.00' : fmtNum(a.exchangeRate, 2)}</td>
           <td class="num"><strong>${fmtUsd(a.amountUsd)}</strong></td>
@@ -1987,12 +2173,12 @@
       </div>
       <h3>Desglose por Categoría</h3>
       <table class="print-table">
-        <thead><tr><th>Categoría</th><th class="num">Presupuestado</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Total USD</th><th class="num">Ahorro / Excedido</th></tr></thead>
+        <thead><tr><th>Categoría</th><th class="num">Presupuestado</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Estimado</th><th class="num">Total USD</th><th class="num">Ahorro / Excedido</th></tr></thead>
         <tbody>${catRows}</tbody>
       </table>
       <h3>Detalle Día por Día</h3>
       <table class="print-table">
-        <thead><tr><th>Día</th><th>Destino</th><th class="num">Presupuesto</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Saldo</th><th>Actividades</th></tr></thead>
+        <thead><tr><th>Día</th><th>Destino</th><th class="num">Presupuesto</th><th class="num">Confirmado</th><th class="num">A pagar</th><th class="num">Estimado</th><th class="num">Saldo</th><th>Actividades</th></tr></thead>
         <tbody>${dayRows}</tbody>
       </table>
       <h3>Detalle de Actividades y Reservas Confirmadas / A Pagar</h3>
@@ -2036,6 +2222,7 @@
       document.getElementById('actDate').value = presetDate || state.startDate;
       document.getElementById('actCurrency').value = 'USD';
       document.getElementById('actSaveRate').checked = true;
+      document.getElementById('actIsGlobal').checked = false;
       syncActivityCurrencyUi(true);
     } else {
       const act = state.activities.find((a) => a.id === activityId);
@@ -2051,6 +2238,7 @@
       document.getElementById('actRate').value = act.exchangeRate;
       document.getElementById('actNotes').value = act.notes || '';
       document.getElementById('actSaveRate').checked = true;
+      document.getElementById('actIsGlobal').checked = act.isGlobal === true;
 
       if (effectiveMode === 'replace') {
         document.getElementById('activityModalTitle').textContent = 'Reemplazar Tarifa / Cambiar Reserva';
@@ -2215,10 +2403,11 @@
                 aria-label="Horario para ${escapeHtml(act.title)}" />
               <span>${cat.icon} <strong>${escapeHtml(act.title)}</strong></span>
               <span class="badge-inline ${statusBadgeClass(act.status)}">${statusLabel(act.status)}</span>
+              ${act.isGlobal ? '<span class="badge-inline badge-global">🌐 Global</span>' : ''}
             </div>
             <div class="row-actions">
               ${
-                !isConf
+                !isConf && act.status !== STATUS.SUSPENDIDO
                   ? `<button type="button" class="btn btn-xs btn-success-soft" data-action="confirm-activity" data-id="${act.id}">✓ Confirmar</button>`
                   : ''
               }
@@ -2236,10 +2425,54 @@
     document.getElementById('dayModalTitle').textContent = `Día ${day.dayNumber} · ${fmtDateShort(day.date)}`;
     document.getElementById('dayEditDate').value = day.date;
     document.getElementById('dayCity').value = day.city || '';
-    document.getElementById('dayBudgetInput').value = day.dailyBudgetUsd;
+    const summary = computeMetrics().daySummaries.find((d) => d.date === dateIso);
+    document.getElementById('dayBudgetInfo').innerHTML = summary
+      ? `<strong>Presupuesto del día: ${fmtUsd(summary.dailyBudgetUsd)}</strong> · Gasto: ${fmtUsd(summary.countedUsd)} · ${
+          summary.balanceUsd >= 0 ? 'A favor' : 'En contra'
+        }: ${fmtSignedUsd(summary.balanceUsd)}${summary.isClosed ? ' · 🔒 Día cerrado' : ''}
+         <div class="help-text">Se calcula solo: monto global (menos gastos globales) ÷ días, más los excesos y sobrantes repartidos.</div>
+         ${dayAdjustmentHtml(summary)}`
+      : '';
     document.getElementById('dayNotesInput').value = day.notes || '';
     renderDayModalActivities(day.date);
     openModal('dayModal');
+  }
+
+  function refreshOpenDayModal() {
+    if (document.getElementById('dayModal').classList.contains('hidden')) return;
+    const currentDayDate = document.getElementById('dayEditDate').value;
+    if (currentDayDate) renderDayModalActivities(currentDayDate);
+  }
+
+  // Cerrar / Abrir día. Solo cambia la marca isClosed: el reparto del sobrante (y su retiro al
+  // reabrir) sale del recálculo completo, así nunca se suma dos veces.
+  function setDayClosed(dateIso, closed) {
+    const day = findDay(dateIso);
+    if (!day || Boolean(day.isClosed) === closed) return;
+    const before = computeMetrics().daySummaries.find((d) => d.date === dateIso);
+    day.isClosed = closed;
+    saveState();
+    renderAll();
+    const after = computeMetrics().daySummaries.find((d) => d.date === dateIso);
+    const label = `Día ${day.dayNumber}`;
+    if (closed) {
+      if (after.transferKind === 'surplus') {
+        showToast(
+          `${label} cerrado. Sobraron ${fmtUsd(after.transferOutUsd)}: se sumaron ${fmtSignedUsd(after.transferShareUsd)} a cada uno de los ${after.transferRecipients} día(s) siguientes.`,
+          'success'
+        );
+      } else if (after.balanceUsd > 0) {
+        showToast(`${label} cerrado. No quedan días abiertos después: el sobrante (${fmtUsd(after.balanceUsd)}) queda en el saldo global.`, 'success');
+      } else if (after.balanceUsd < 0) {
+        showToast(`${label} cerrado sin sobrante. Su exceso (${fmtUsd(Math.abs(after.balanceUsd))}) ya se descuenta de los días siguientes.`, 'warning');
+      } else {
+        showToast(`${label} cerrado sin sobrante.`, 'success');
+      }
+    } else if (before && before.transferKind === 'surplus') {
+      showToast(`${label} reabierto. Se retiró el reparto de su sobrante (${fmtUsd(before.transferOutUsd)}); ya podés modificar sus gastos.`, 'success');
+    } else {
+      showToast(`${label} reabierto: ya podés cargar o corregir sus gastos.`, 'success');
+    }
   }
 
   function askConfirm(title, message, onOk) {
@@ -2286,6 +2519,88 @@
     document.getElementById('btnOpenClosure').addEventListener('click', () => {
       renderClosurePreview(computeMetrics());
       openModal('closureModal');
+    });
+
+    // ---------- MODIFICAR PRESUPUESTO GLOBAL ----------
+    function readGlobalBudgetForm() {
+      const mode = document.getElementById('gbMode').value === 'daily' ? 'daily' : 'total';
+      const raw = String(document.getElementById('gbValue').value || '').replace(',', '.');
+      const value = Number(raw);
+      if (raw.trim() === '' || !Number.isFinite(value) || value < 0) return null;
+      const days = Math.max(1, state.days.length);
+      return { mode, value: round2(value), total: mode === 'total' ? round2(value) : round2(value * days) };
+    }
+
+    function updateGlobalBudgetPreview() {
+      const mode = document.getElementById('gbMode').value;
+      document.getElementById('gbValueLabel').textContent =
+        mode === 'total' ? 'Presupuesto total del viaje (USD) *' : `Presupuesto por día (USD) × ${state.days.length} días *`;
+      const box = document.getElementById('gbPreview');
+      const form = readGlobalBudgetForm();
+      if (!form) {
+        box.innerHTML = '<span class="text-danger">Ingresá un monto válido (0 o más).</span>';
+        return;
+      }
+      const preview = computeTripBudget({
+        globalBudgetUsd: form.total,
+        days: state.days,
+        activities: state.activities
+      });
+      const diff = round2(form.total - round2(state.globalBudgetUsd || 0));
+      box.innerHTML = `
+        <div><strong>Presupuesto global: ${fmtUsd(form.total)}</strong>${
+          diff !== 0 ? ` <span class="${diff > 0 ? 'text-success' : 'text-danger'}">(${fmtSignedUsd(diff)} respecto del actual)</span>` : ''
+        }</div>
+        <div>Base diaria: <strong>${fmtUsd(preview.baseDailyUsd)}</strong> = (${fmtUsd(form.total)}${
+          preview.globalActivitiesUsd > 0 ? ` − globales ${fmtUsd(preview.globalActivitiesUsd)}` : ''
+        }) ÷ ${state.days.length} días</div>
+        <div>Saldo global: <strong class="${preview.remainingUsd >= 0 ? 'text-success' : 'text-danger'}">${fmtSignedUsd(preview.remainingUsd)}</strong></div>
+      `;
+    }
+
+    document.getElementById('btnEditGlobalBudget').addEventListener('click', () => {
+      const days = Math.max(1, state.days.length);
+      const mode = state.budgetMode === 'daily' ? 'daily' : 'total';
+      const modeSelect = document.getElementById('gbMode');
+      modeSelect.value = mode;
+      modeSelect.dataset.prev = mode;
+      const current = round2(state.globalBudgetUsd || 0);
+      document.getElementById('gbValue').value = mode === 'total' ? current : round2(current / days);
+      updateGlobalBudgetPreview();
+      openModal('globalBudgetModal');
+    });
+
+    // Al cambiar de "total" a "por día" (o al revés) se convierte el monto para que represente lo mismo
+    document.getElementById('gbMode').addEventListener('change', (e) => {
+      const select = e.target;
+      const days = Math.max(1, state.days.length);
+      const input = document.getElementById('gbValue');
+      const value = Number(String(input.value || '').replace(',', '.'));
+      if (Number.isFinite(value) && select.dataset.prev && select.dataset.prev !== select.value) {
+        input.value = select.value === 'daily' ? round2(value / days) : round2(value * days);
+      }
+      select.dataset.prev = select.value;
+      updateGlobalBudgetPreview();
+    });
+
+    document.getElementById('gbValue').addEventListener('input', updateGlobalBudgetPreview);
+
+    document.getElementById('globalBudgetForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = readGlobalBudgetForm();
+      if (!form) {
+        showToast('Ingresá un monto válido para el presupuesto global', 'danger');
+        return;
+      }
+      const days = Math.max(1, state.days.length);
+      state.budgetMode = form.mode;
+      state.globalBudgetUsd = form.total;
+      state.defaultDailyBudgetUsd = round2(form.total / days);
+      saveState();
+      renderAll();
+      closeModal('globalBudgetModal');
+      const m = computeMetrics();
+      showToast(`Presupuesto global actualizado: ${fmtUsd(form.total)} · base diaria ${fmtUsd(m.budget.baseDailyUsd)}`, 'success');
     });
 
     // ---------- BACKUP & RESTAURACIÓN (.JSON) ----------
@@ -2637,26 +2952,6 @@
       renderAll();
     });
 
-    document.getElementById('btnRebalanceDays').addEventListener('click', () => {
-      const m = computeMetrics();
-      if (!m.advisor || !m.advisor.hasUnspent) return;
-      const targetPerDay = Math.max(0, round2(m.advisor.suggestedPerUnspentDay));
-      askConfirm(
-        'Reajustar presupuesto de días restantes',
-        `Se actualizará el presupuesto diario de los ${m.advisor.unspentCount} días sin gastos a ${fmtUsd(targetPerDay)}/día para equilibrar el presupuesto total del viaje. ¿Aplicar?`,
-        () => {
-          const unspentDates = new Set(m.daySummaries.filter((d) => d.countedUsd === 0).map((d) => d.date));
-          state.days.forEach((d) => {
-            if (unspentDates.has(d.date)) {
-              d.dailyBudgetUsd = targetPerDay;
-            }
-          });
-          saveState();
-          renderAll();
-          showToast(`Días restantes reajustados a ${fmtUsd(targetPerDay)}/día`, 'success');
-        }
-      );
-    });
 
     document.getElementById('resumenDayFilter').addEventListener('change', () => renderResumenTab(computeMetrics()));
     document.getElementById('btnQuickEditDays').addEventListener('click', () => {
@@ -2728,7 +3023,45 @@
       const id = btn.dataset.id;
       const date = btn.dataset.date;
 
-      if (action === 'edit-day') openDayModal(date);
+      // Los gastos de un día cerrado no se modifican hasta reabrirlo
+      const ACTIVITY_LOCKED_ACTIONS = [
+        'confirm-activity',
+        'edit-activity',
+        'replace-activity',
+        'edit-activity-time',
+        'toggle-activity-status',
+        'delete-activity',
+        'suspend-activity',
+        'reactivate-activity'
+      ];
+      if (ACTIVITY_LOCKED_ACTIONS.includes(action)) {
+        const target = state.activities.find((a) => a.id === id);
+        if (target && guardClosedDay(target.date)) return;
+      }
+      if (action === 'add-activity-date' && guardClosedDay(date)) return;
+
+      if (action === 'close-day') setDayClosed(date, true);
+      else if (action === 'open-day') setDayClosed(date, false);
+      else if (action === 'suspend-activity' || action === 'reactivate-activity') {
+        const act = state.activities.find((a) => a.id === id);
+        if (!act) return;
+        if (action === 'suspend-activity') {
+          act.statusBeforeSuspend = act.status;
+          act.status = STATUS.SUSPENDIDO;
+        } else {
+          act.status = act.statusBeforeSuspend || STATUS.A_PAGAR;
+          delete act.statusBeforeSuspend;
+        }
+        saveState();
+        renderAll();
+        refreshOpenDayModal();
+        showToast(
+          action === 'suspend-activity'
+            ? `"${act.title}" suspendido: ya no cuenta como gasto`
+            : `"${act.title}" reactivado como "${statusLabel(act.status)}"`,
+          action === 'suspend-activity' ? 'warning' : 'success'
+        );
+      } else if (action === 'edit-day') openDayModal(date);
       else if (action === 'open-day-view') {
         const idx = state.days.findIndex((d) => d.date === date);
         if (idx >= 0) {
@@ -2776,6 +3109,29 @@
 
     // Cambio directo de horario en actividades desde el itinerario o modal del día
     document.addEventListener('change', (e) => {
+      // Casilla "Considerar global"
+      const globalInput = e.target.closest('input[data-global-toggle]');
+      if (globalInput) {
+        const act = state.activities.find((a) => a.id === globalInput.dataset.id);
+        if (!act) return;
+        if (guardClosedDay(act.date)) {
+          globalInput.checked = !globalInput.checked;
+          return;
+        }
+        act.isGlobal = globalInput.checked;
+        saveState();
+        renderAll();
+        refreshOpenDayModal();
+        const day = findDay(act.date);
+        showToast(
+          act.isGlobal
+            ? `"${act.title}" se descuenta del monto global (${fmtUsd(act.amountUsd)}) y sale del gasto del día`
+            : `"${act.title}" vuelve a contar en el gasto del ${day ? `Día ${day.dayNumber}` : 'día'}`,
+          'success'
+        );
+        return;
+      }
+
       const input = e.target.closest('input[data-action="inline-act-time"]');
       if (!input) return;
       const act = state.activities.find((a) => a.id === input.dataset.id);
@@ -2792,6 +3148,7 @@
 
     document.getElementById('btnDayModalAddActivity').addEventListener('click', () => {
       const dateIso = document.getElementById('dayEditDate').value;
+      if (guardClosedDay(dateIso)) return;
       closeModal('dayModal');
       openActivityModal(null, dateIso, 'time', 'create');
     });
@@ -2815,11 +3172,14 @@
       const amount = Number(document.getElementById('actAmount').value || 0);
       const exchangeRate = currency === 'USD' ? 1 : Number(document.getElementById('actRate').value || 1);
       let notes = document.getElementById('actNotes').value.trim();
+      const isGlobal = document.getElementById('actIsGlobal').checked;
 
       if (amount < 0 || !(exchangeRate > 0)) {
         showToast('Ingresá un monto y cotización válidos', 'danger');
         return;
       }
+      const previous = id ? state.activities.find((a) => a.id === id) : null;
+      if ((previous && guardClosedDay(previous.date)) || guardClosedDay(date)) return;
 
       const amountUsd = convertToUsd(amount, currency, exchangeRate);
       if (currency !== 'USD' && document.getElementById('actSaveRate').checked) {
@@ -2838,7 +3198,8 @@
           exchangeRate,
           amountUsd,
           status,
-          notes
+          notes,
+          isGlobal
         });
         showToast('Actividad / reserva guardada', 'success');
       } else {
@@ -2851,8 +3212,11 @@
               : `Tarifa reemplazada: antes ${fmtUsd(act.amountUsd)}`;
             notes = notes ? `${notes} · ${tag}` : tag;
           }
+          if (status === STATUS.SUSPENDIDO && act.status !== STATUS.SUSPENDIDO) act.statusBeforeSuspend = act.status;
+          if (status !== STATUS.SUSPENDIDO) delete act.statusBeforeSuspend;
           act.category = category;
           act.status = status;
+          act.isGlobal = isGlobal;
           act.title = title;
           act.date = date;
           act.time = time;
@@ -2885,6 +3249,7 @@
       const actId = document.getElementById('confActId').value;
       const act = state.activities.find((a) => a.id === actId);
       if (!act) return;
+      if (guardClosedDay(act.date) || guardClosedDay(document.getElementById('confDate').value)) return;
 
       const date = document.getElementById('confDate').value;
       const time = document.getElementById('confTime').value;
@@ -2916,7 +3281,8 @@
       act.amount = amount;
       act.exchangeRate = exchangeRate;
       act.amountUsd = amountUsd;
-      act.status = 'confirmado';
+      act.status = STATUS.CONFIRMADO;
+      delete act.statusBeforeSuspend;
       act.notes = notes;
 
       saveState();
@@ -2979,7 +3345,6 @@
       const day = state.days.find((d) => d.date === dateIso);
       if (!day) return;
       day.city = document.getElementById('dayCity').value.trim();
-      day.dailyBudgetUsd = round2(Number(document.getElementById('dayBudgetInput').value || 0));
       day.notes = document.getElementById('dayNotesInput').value.trim();
 
       saveState();
@@ -3032,7 +3397,7 @@
       const { tripName, startDate, endDate, budgetMode, budgetValue, shouldOverwriteDays, removeOutOfRange } = params;
       const existingMap = {};
       state.days.forEach((d) => {
-        existingMap[d.date] = shouldOverwriteDays ? { city: d.city, notes: d.notes } : d;
+        existingMap[d.date] = shouldOverwriteDays ? { city: d.city, notes: d.notes, isClosed: d.isClosed } : d;
       });
 
       const tempDays = buildDaysRange(startDate, endDate, 0, null);
@@ -3045,6 +3410,8 @@
       state.budgetMode = budgetMode;
       state.defaultDailyBudgetUsd = dailyBase;
       state.days = buildDaysRange(startDate, endDate, dailyBase, existingMap);
+      // Monto global: en modo total es el valor ingresado; en modo diario, diario × cantidad de días
+      state.globalBudgetUsd = budgetMode === 'total' ? round2(budgetValue) : round2(budgetValue * state.days.length);
 
       if (shouldOverwriteDays && budgetMode === 'total' && state.days.length > 0) {
         const sumSoFar = round2(dailyBase * (state.days.length - 1));
@@ -3069,13 +3436,12 @@
         return;
       }
       const nextEnd = addDaysIso(state.endDate, 1);
-      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
       commitTripRangeChange({
         tripName: state.tripName,
         startDate: state.startDate,
         endDate: nextEnd,
         budgetMode: state.budgetMode,
-        budgetValue: state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd,
+        budgetValue: state.budgetMode === 'total' ? state.globalBudgetUsd : round2(state.globalBudgetUsd / Math.max(1, state.days.length)),
         shouldOverwriteDays: false,
         removeOutOfRange: false
       });
@@ -3089,7 +3455,7 @@
       const removedDate = state.endDate;
       const nextEnd = addDaysIso(state.endDate, -1);
       const orphanAct = state.activities.filter((a) => a.date === removedDate).length;
-      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
+      const dailyValue = round2(state.globalBudgetUsd / Math.max(1, state.days.length));
 
       const apply = (removeOrphans) =>
         commitTripRangeChange({
@@ -3097,7 +3463,7 @@
           startDate: state.startDate,
           endDate: nextEnd,
           budgetMode: state.budgetMode,
-          budgetValue: state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd,
+          budgetValue: state.budgetMode === 'total' ? state.globalBudgetUsd : dailyValue,
           shouldOverwriteDays: false,
           removeOutOfRange: removeOrphans
         });
@@ -3135,8 +3501,8 @@
         return;
       }
 
-      const currentTotal = round2(state.days.reduce((s, d) => s + Number(d.dailyBudgetUsd || 0), 0));
-      const prevBudgetVal = state.budgetMode === 'total' ? currentTotal : state.defaultDailyBudgetUsd;
+      const prevBudgetVal =
+        state.budgetMode === 'total' ? state.globalBudgetUsd : round2(state.globalBudgetUsd / Math.max(1, state.days.length));
       const budgetChanged = Math.abs(budgetValue - prevBudgetVal) > 0.01 || budgetMode !== state.budgetMode;
       const shouldOverwriteDays = resetAllDays || budgetChanged;
 
