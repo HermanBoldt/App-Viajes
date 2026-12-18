@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:34:42.528Z",
+  "exportedAt": "2026-12-18T11:34:52.224Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -93,7 +93,7 @@
       {
         "date": "2027-01-03",
         "dayNumber": 12,
-        "city": "",
+        "city": "Tirano",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
