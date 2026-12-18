@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T13:28:46.783Z",
+  "exportedAt": "2026-12-18T13:28:50.406Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -20,7 +20,7 @@
         "city": "Buenos Aires",
         "dailyBudgetUsd": 210.53,
         "notes": "",
-        "isClosed": false
+        "isClosed": true
       },
       {
         "date": "2026-12-24",
