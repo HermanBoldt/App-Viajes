@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T13:36:24.402Z",
+  "exportedAt": "2026-12-18T13:37:14.179Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -10,6 +10,7 @@
     "endDate": "2027-01-29",
     "budgetMode": "total",
     "defaultDailyBudgetUsd": 210.53,
+    "includePendingInBalance": true,
     "isClosed": false,
     "closedAt": null,
     "days": [
@@ -540,7 +541,7 @@
         "amountUsd": 959.28,
         "status": "confirmado",
         "notes": "",
-        "isGlobal": false
+        "isGlobal": true
       },
       {
         "id": "act-mxg8k67p-rmyu",
