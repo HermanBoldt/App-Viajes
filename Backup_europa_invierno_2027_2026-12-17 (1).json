@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T14:18:33.609Z",
+  "exportedAt": "2026-12-18T18:45:01.173Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1133,7 +1133,7 @@
       },
       {
         "id": "act-mxosndge-ow23",
-        "date": "2026-12-25",
+        "date": "2026-12-23",
         "time": "",
         "category": "Actividades",
         "title": "HolaFly",
