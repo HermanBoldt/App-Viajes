@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T13:30:06.730Z",
+  "exportedAt": "2026-12-18T13:36:24.402Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -10,14 +10,13 @@
     "endDate": "2027-01-29",
     "budgetMode": "total",
     "defaultDailyBudgetUsd": 210.53,
-    "includePendingInBalance": true,
     "isClosed": false,
     "closedAt": null,
     "days": [
       {
         "date": "2026-12-23",
         "dayNumber": 1,
-        "city": "Buenos Aires",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -25,7 +24,7 @@
       {
         "date": "2026-12-24",
         "dayNumber": 2,
-        "city": "Buenos Aires",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -33,7 +32,7 @@
       {
         "date": "2026-12-25",
         "dayNumber": 3,
-        "city": "Paris",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -41,7 +40,7 @@
       {
         "date": "2026-12-26",
         "dayNumber": 4,
-        "city": "Paris",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -49,7 +48,7 @@
       {
         "date": "2026-12-27",
         "dayNumber": 5,
-        "city": "Paris",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -57,7 +56,7 @@
       {
         "date": "2026-12-28",
         "dayNumber": 6,
-        "city": "Paris",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -65,7 +64,7 @@
       {
         "date": "2026-12-29",
         "dayNumber": 7,
-        "city": "Frankfurt",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -73,7 +72,7 @@
       {
         "date": "2026-12-30",
         "dayNumber": 8,
-        "city": "Frankfurt",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -81,7 +80,7 @@
       {
         "date": "2026-12-31",
         "dayNumber": 9,
-        "city": "Munich",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -89,7 +88,7 @@
       {
         "date": "2027-01-01",
         "dayNumber": 10,
-        "city": "Munich",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -97,7 +96,7 @@
       {
         "date": "2027-01-02",
         "dayNumber": 11,
-        "city": "Munich",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -105,7 +104,7 @@
       {
         "date": "2027-01-03",
         "dayNumber": 12,
-        "city": "Tirano",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -273,7 +272,7 @@
       {
         "date": "2027-01-24",
         "dayNumber": 33,
-        "city": "Madrid",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -281,7 +280,7 @@
       {
         "date": "2027-01-25",
         "dayNumber": 34,
-        "city": "Madrid",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -289,7 +288,7 @@
       {
         "date": "2027-01-26",
         "dayNumber": 35,
-        "city": "Madrid",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -297,7 +296,7 @@
       {
         "date": "2027-01-27",
         "dayNumber": 36,
-        "city": "Madrid",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -305,7 +304,7 @@
       {
         "date": "2027-01-28",
         "dayNumber": 37,
-        "city": "Madrid",
+        "city": "",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
@@ -485,7 +484,7 @@
         "amountUsd": 53.5,
         "status": "confirmado",
         "notes": "",
-        "isGlobal": true
+        "isGlobal": false
       },
       {
         "id": "exp-mxg7g6vg-kb7a",
@@ -541,7 +540,7 @@
         "amountUsd": 959.28,
         "status": "confirmado",
         "notes": "",
-        "isGlobal": true
+        "isGlobal": false
       },
       {
         "id": "act-mxg8k67p-rmyu",
@@ -597,7 +596,7 @@
         "amountUsd": 1479.6,
         "status": "confirmado",
         "notes": "",
-        "isGlobal": true
+        "isGlobal": false
       },
       {
         "id": "act-mxhguu5s-lq90",
