@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:42:31.322Z",
+  "exportedAt": "2026-12-18T11:43:36.835Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -1064,19 +1064,6 @@
         "exchangeRate": 1640,
         "amountUsd": 17.07,
         "status": "estimado",
-        "notes": ""
-      },
-      {
-        "id": "act-mxsx56i4-mz7j",
-        "date": "2026-12-26",
-        "time": "",
-        "category": "Actividades",
-        "title": "PRUEBA",
-        "currency": "USD",
-        "amount": 160,
-        "exchangeRate": 1,
-        "amountUsd": 160,
-        "status": "a_pagar",
         "notes": ""
       }
     ]
