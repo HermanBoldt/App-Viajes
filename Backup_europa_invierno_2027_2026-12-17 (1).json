@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:33:32.112Z",
+  "exportedAt": "2026-12-18T11:34:03.537Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -58,7 +58,7 @@
       {
         "date": "2026-12-29",
         "dayNumber": 7,
-        "city": "",
+        "city": "Frankfurt",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
