@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:44:03.661Z",
+  "exportedAt": "2026-12-18T11:44:36.984Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -1076,7 +1076,7 @@
         "amount": 300,
         "exchangeRate": 1,
         "amountUsd": 300,
-        "status": "a_pagar",
+        "status": "confirmado",
         "notes": ""
       }
     ]
