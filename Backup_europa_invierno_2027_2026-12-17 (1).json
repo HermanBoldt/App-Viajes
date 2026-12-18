@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T11:27:54.687Z",
+  "exportedAt": "2026-12-18T11:32:14.230Z",
   "data": {
     "version": 2,
     "tripName": "Europa Invierno 2027",
@@ -16,7 +16,7 @@
       {
         "date": "2026-12-23",
         "dayNumber": 1,
-        "city": "",
+        "city": "Buenos Aires",
         "dailyBudgetUsd": 210.53,
         "notes": ""
       },
