@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-20T19:39:25.057Z",
+  "exportedAt": "2026-12-20T20:12:06.551Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1170,6 +1170,20 @@
         "amountUsd": 377.87,
         "status": "confirmado",
         "notes": "HMSEDW3PA8",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mxwa87to-empe",
+        "date": "2027-01-05",
+        "time": "14:00",
+        "category": "Hotel",
+        "title": "B&B Hotel Milano Cenisio Garibaldi",
+        "currency": "USD",
+        "amount": 339.02,
+        "exchangeRate": 1,
+        "amountUsd": 339.02,
+        "status": "confirmado",
+        "notes": "Confirmación: 6002197835\nPIN: 1293",
         "isGlobal": false
       }
     ]
