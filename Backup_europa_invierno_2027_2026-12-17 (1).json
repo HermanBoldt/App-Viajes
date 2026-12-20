@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-20T20:12:06.551Z",
+  "exportedAt": "2026-12-20T20:22:32.502Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -485,20 +485,6 @@
         "status": "confirmado",
         "notes": "",
         "isGlobal": true
-      },
-      {
-        "id": "exp-mxg7g6vg-kb7a",
-        "date": "2026-12-09",
-        "time": "",
-        "category": "Actividades",
-        "title": "Seguro Viaje",
-        "currency": "ARS",
-        "amount": 290546,
-        "exchangeRate": 1645,
-        "amountUsd": 176.62,
-        "status": "confirmado",
-        "notes": "",
-        "isGlobal": false
       },
       {
         "id": "exp-mxg7jsjw-b4qw",
