@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-18T18:45:01.173Z",
+  "exportedAt": "2026-12-20T19:39:25.057Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -10,7 +10,6 @@
     "endDate": "2027-01-29",
     "budgetMode": "total",
     "defaultDailyBudgetUsd": 210.53,
-    "includePendingInBalance": true,
     "isClosed": false,
     "closedAt": null,
     "days": [
@@ -1157,6 +1156,20 @@
         "amountUsd": 17.07,
         "status": "estimado",
         "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mxw926d2-via6",
+        "date": "2027-01-03",
+        "time": "14:00",
+        "category": "Hotel",
+        "title": "Airbnb Tirano",
+        "currency": "USD",
+        "amount": 377.87,
+        "exchangeRate": 1,
+        "amountUsd": 377.87,
+        "status": "confirmado",
+        "notes": "HMSEDW3PA8",
         "isGlobal": false
       }
     ]
