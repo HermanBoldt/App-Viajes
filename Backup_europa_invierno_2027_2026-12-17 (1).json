@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-20T20:30:02.509Z",
+  "exportedAt": "2026-12-20T20:31:42.830Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1180,14 +1180,14 @@
       },
       {
         "id": "act-mxwav9yl-6qp7",
-        "date": "2026-11-27",
+        "date": "2026-12-23",
         "time": "",
         "category": "Extras",
         "title": "Asistencia Viajero",
         "currency": "ARS",
         "amount": 329705.16,
-        "exchangeRate": 1625,
-        "amountUsd": 202.9,
+        "exchangeRate": 1640,
+        "amountUsd": 201.04,
         "status": "a_pagar",
         "notes": "",
         "isGlobal": true
