@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:00:53.021Z",
+  "exportedAt": "2026-12-21T19:01:15.692Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -64,7 +64,7 @@
       {
         "date": "2026-12-29",
         "dayNumber": 7,
-        "city": "",
+        "city": "Frankfurt",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
