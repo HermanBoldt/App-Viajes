@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:02:20.272Z",
+  "exportedAt": "2026-12-21T19:02:41.830Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -120,7 +120,7 @@
       {
         "date": "2027-01-05",
         "dayNumber": 14,
-        "city": "",
+        "city": "Milán",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
