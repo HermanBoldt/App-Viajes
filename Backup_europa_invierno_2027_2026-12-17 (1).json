@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:01:55.052Z",
+  "exportedAt": "2026-12-21T19:02:11.727Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -104,7 +104,7 @@
       {
         "date": "2027-01-03",
         "dayNumber": 12,
-        "city": "",
+        "city": "Tirano",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
