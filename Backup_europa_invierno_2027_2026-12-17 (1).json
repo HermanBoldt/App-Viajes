@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:23:56.675Z",
+  "exportedAt": "2026-12-21T19:24:36.408Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -607,7 +607,7 @@
       {
         "id": "act-mxhgvvbr-lvu1",
         "date": "2026-12-24",
-        "time": "",
+        "time": "20:00",
         "category": "Comidas",
         "title": "Comidas",
         "currency": "USD",
