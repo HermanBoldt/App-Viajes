@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:03:41.357Z",
+  "exportedAt": "2026-12-21T19:03:51.311Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -288,7 +288,7 @@
       {
         "date": "2027-01-26",
         "dayNumber": 35,
-        "city": "",
+        "city": "Madrid",
         "dailyBudgetUsd": 210.53,
         "notes": "",
         "isClosed": false
