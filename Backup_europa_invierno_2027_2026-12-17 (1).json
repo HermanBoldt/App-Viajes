@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T19:11:56.644Z",
+  "exportedAt": "2026-12-21T19:12:01.989Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -709,9 +709,9 @@
         "category": "Comidas",
         "title": "Comidas",
         "currency": "USD",
-        "amount": 25,
+        "amount": 30,
         "exchangeRate": 1,
-        "amountUsd": 25,
+        "amountUsd": 30,
         "status": "a_pagar",
         "notes": "",
         "isGlobal": false
