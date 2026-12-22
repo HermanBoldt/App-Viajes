@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-22T17:19:08.140Z",
+  "exportedAt": "2026-12-22T17:23:24.054Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -400,6 +400,12 @@
       {
         "id": "rate-mxyywga0-64pv",
         "date": "2026-12-25",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-mxyz2yrk-wj4p",
+        "date": "2026-12-27",
         "currency": "EUR",
         "ratePerUsd": 0.92
       }
@@ -1222,6 +1228,20 @@
         "amount": 28,
         "exchangeRate": 0.92,
         "amountUsd": 30.43,
+        "status": "a_pagar",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mxyz2yrk-uybn",
+        "date": "2026-12-27",
+        "time": "08:00",
+        "category": "Traslados en tren",
+        "title": "Ibis Paris - Palacio Versalles",
+        "currency": "EUR",
+        "amount": 5.1,
+        "exchangeRate": 0.92,
+        "amountUsd": 5.54,
         "status": "a_pagar",
         "notes": "",
         "isGlobal": false
