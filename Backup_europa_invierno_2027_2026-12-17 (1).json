@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-21T21:57:18.378Z",
+  "exportedAt": "2026-12-22T17:17:06.416Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -453,7 +453,7 @@
       {
         "id": "act-mxg7mzck-3gy6",
         "date": "2026-12-25",
-        "time": "15:00",
+        "time": "17:00",
         "category": "Hotel",
         "title": "Ibis Paris",
         "currency": "USD",
