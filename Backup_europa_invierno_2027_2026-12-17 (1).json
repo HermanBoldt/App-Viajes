@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T18:27:30.566Z",
+  "exportedAt": "2026-12-23T22:29:39.246Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -383,7 +383,7 @@
         "id": "rate-mxg7t8wz-6oc4",
         "date": "2026-12-23",
         "currency": "ARS",
-        "ratePerUsd": 1650
+        "ratePerUsd": 1660
       },
       {
         "id": "rate-mxhkvvfw-l1kc",
@@ -1298,6 +1298,20 @@
         "amount": 40800,
         "exchangeRate": 1650,
         "amountUsd": 24.73,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my0pgnth-faba",
+        "date": "2026-12-23",
+        "time": "19:28",
+        "category": "Extras",
+        "title": "Agua",
+        "currency": "ARS",
+        "amount": 2350,
+        "exchangeRate": 1660,
+        "amountUsd": 1.42,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
