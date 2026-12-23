@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-22T17:40:29.331Z",
+  "exportedAt": "2026-12-23T07:41:21.924Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -383,7 +383,7 @@
         "id": "rate-mxg7t8wz-6oc4",
         "date": "2026-12-23",
         "currency": "ARS",
-        "ratePerUsd": 1640
+        "ratePerUsd": 1655
       },
       {
         "id": "rate-mxhkvvfw-l1kc",
@@ -1256,6 +1256,20 @@
         "amount": 5.1,
         "exchangeRate": 0.92,
         "amountUsd": 5.54,
+        "status": "a_pagar",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mxztqb0s-zow1",
+        "date": "2026-12-23",
+        "time": "04:40",
+        "category": "Actividades",
+        "title": "Uber Terminal Ómnibus",
+        "currency": "ARS",
+        "amount": 4590,
+        "exchangeRate": 1655,
+        "amountUsd": 2.77,
         "status": "a_pagar",
         "notes": "",
         "isGlobal": false
