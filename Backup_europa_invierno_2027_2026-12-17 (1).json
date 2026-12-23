@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T18:24:32.954Z",
+  "exportedAt": "2026-12-23T18:27:30.566Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -601,20 +601,6 @@
         "status": "confirmado",
         "notes": "",
         "isGlobal": true
-      },
-      {
-        "id": "act-mxhguu5s-lq90",
-        "date": "2026-12-23",
-        "time": "20:00",
-        "category": "Comidas",
-        "title": "Comidas",
-        "currency": "USD",
-        "amount": 30,
-        "exchangeRate": 1,
-        "amountUsd": 30,
-        "status": "a_pagar",
-        "notes": "",
-        "isGlobal": false
       },
       {
         "id": "act-mxhgvvbr-lvu1",
