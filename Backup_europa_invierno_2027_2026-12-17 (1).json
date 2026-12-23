@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T13:05:26.974Z",
+  "exportedAt": "2026-12-23T13:37:09.015Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -383,7 +383,7 @@
         "id": "rate-mxg7t8wz-6oc4",
         "date": "2026-12-23",
         "currency": "ARS",
-        "ratePerUsd": 1655
+        "ratePerUsd": 1648
       },
       {
         "id": "rate-mxhkvvfw-l1kc",
@@ -1296,8 +1296,8 @@
         "title": "Desayuno",
         "currency": "ARS",
         "amount": 16798,
-        "exchangeRate": 1655,
-        "amountUsd": 10.15,
+        "exchangeRate": 1648,
+        "amountUsd": 10.19,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
