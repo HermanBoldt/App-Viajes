@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T16:59:48.234Z",
+  "exportedAt": "2026-12-23T18:24:32.954Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -383,7 +383,7 @@
         "id": "rate-mxg7t8wz-6oc4",
         "date": "2026-12-23",
         "currency": "ARS",
-        "ratePerUsd": 1648
+        "ratePerUsd": 1650
       },
       {
         "id": "rate-mxhkvvfw-l1kc",
@@ -1298,6 +1298,20 @@
         "amount": 16798,
         "exchangeRate": 1648,
         "amountUsd": 10.19,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my0gpggq-dspi",
+        "date": "2026-12-23",
+        "time": "15:10",
+        "category": "Comidas",
+        "title": "Mac Donals",
+        "currency": "ARS",
+        "amount": 40800,
+        "exchangeRate": 1650,
+        "amountUsd": 24.73,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
