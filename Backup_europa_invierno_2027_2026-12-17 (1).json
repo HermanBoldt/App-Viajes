@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T07:41:37.127Z",
+  "exportedAt": "2026-12-23T08:03:38.635Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1270,6 +1270,20 @@
         "amount": 4590,
         "exchangeRate": 1655,
         "amountUsd": 2.77,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mxzuiyl2-scfw",
+        "date": "2026-12-23",
+        "time": "04:59",
+        "category": "Extras",
+        "title": "Propina Chevallier",
+        "currency": "ARS",
+        "amount": 2000,
+        "exchangeRate": 1655,
+        "amountUsd": 1.21,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
