@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T12:31:03.803Z",
+  "exportedAt": "2026-12-24T12:31:19.987Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1200,20 +1200,6 @@
         "amount": 2.84,
         "exchangeRate": 1,
         "amountUsd": 2.84,
-        "status": "a_pagar",
-        "notes": "",
-        "isGlobal": false
-      },
-      {
-        "id": "act-mxyywga0-ohu9",
-        "date": "2026-12-25",
-        "time": "16:00",
-        "category": "Traslados en tren",
-        "title": "Aeropuerto - Ibis Paris",
-        "currency": "EUR",
-        "amount": 28,
-        "exchangeRate": 0.92,
-        "amountUsd": 30.43,
         "status": "a_pagar",
         "notes": "",
         "isGlobal": false
