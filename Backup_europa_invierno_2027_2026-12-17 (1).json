@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T22:08:04.279Z",
+  "exportedAt": "2026-12-24T22:08:13.390Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1193,20 +1193,6 @@
         "exchangeRate": 1,
         "amountUsd": 35,
         "status": "estimado",
-        "notes": "",
-        "isGlobal": false
-      },
-      {
-        "id": "act-mxxnxq4l-7cbc",
-        "date": "2026-12-24",
-        "time": "17:00",
-        "category": "Traslados en bus",
-        "title": "Hotel - Ezeiza",
-        "currency": "USD",
-        "amount": 2.84,
-        "exchangeRate": 1,
-        "amountUsd": 2.84,
-        "status": "a_pagar",
         "notes": "",
         "isGlobal": false
       },
