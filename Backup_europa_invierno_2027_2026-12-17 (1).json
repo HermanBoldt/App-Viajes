@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T01:13:01.681Z",
+  "exportedAt": "2026-12-24T01:17:51.375Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1326,6 +1326,20 @@
         "amount": 23100,
         "exchangeRate": 1660,
         "amountUsd": 13.92,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my0vgywy-m9k4",
+        "date": "2026-12-23",
+        "time": "14:00",
+        "category": "Traslados en bus",
+        "title": "Sube",
+        "currency": "ARS",
+        "amount": 631.21,
+        "exchangeRate": 1660,
+        "amountUsd": 0.38,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
