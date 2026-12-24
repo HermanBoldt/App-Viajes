@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-23T22:29:39.246Z",
+  "exportedAt": "2026-12-24T01:13:01.681Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1312,6 +1312,20 @@
         "amount": 2350,
         "exchangeRate": 1660,
         "amountUsd": 1.42,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my0vargl-fjww",
+        "date": "2026-12-23",
+        "time": "22:12",
+        "category": "Comidas",
+        "title": "Cena Bellagamba",
+        "currency": "ARS",
+        "amount": 23100,
+        "exchangeRate": 1660,
+        "amountUsd": 13.92,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
