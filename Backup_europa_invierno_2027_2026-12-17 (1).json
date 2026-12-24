@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T12:31:38.742Z",
+  "exportedAt": "2026-12-24T14:53:02.572Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -408,6 +408,12 @@
         "date": "2026-12-27",
         "currency": "EUR",
         "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-my1olb1a-3o8m",
+        "date": "2026-12-24",
+        "currency": "ARS",
+        "ratePerUsd": 1665
       }
     ],
     "categoryBudgets": {
@@ -605,14 +611,14 @@
       {
         "id": "act-mxhgvvbr-lvu1",
         "date": "2026-12-24",
-        "time": "20:00",
+        "time": "10:00",
         "category": "Comidas",
-        "title": "Comidas",
-        "currency": "USD",
-        "amount": 30,
-        "exchangeRate": 1,
-        "amountUsd": 30,
-        "status": "a_pagar",
+        "title": "Desayuno - Mac Donals",
+        "currency": "ARS",
+        "amount": 8998,
+        "exchangeRate": 1665,
+        "amountUsd": 5.4,
+        "status": "confirmado",
         "notes": "",
         "isGlobal": false
       },
