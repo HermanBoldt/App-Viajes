@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T14:56:53.151Z",
+  "exportedAt": "2026-12-24T14:57:58.285Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1346,6 +1346,20 @@
         "amount": 30.3,
         "exchangeRate": 1,
         "amountUsd": 30.3,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my1orn66-impi",
+        "date": "2026-12-23",
+        "time": "10:30",
+        "category": "Traslados en bus",
+        "title": "Aeropuerto - Museo Frida - Sube",
+        "currency": "ARS",
+        "amount": 1485.62,
+        "exchangeRate": 1660,
+        "amountUsd": 0.89,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
