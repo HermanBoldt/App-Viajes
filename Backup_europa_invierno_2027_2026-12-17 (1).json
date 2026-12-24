@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T17:19:09.614Z",
+  "exportedAt": "2026-12-24T22:08:04.279Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1388,6 +1388,20 @@
         "amount": 12100,
         "exchangeRate": 1665,
         "amountUsd": 7.27,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my244r2z-juf4",
+        "date": "2026-12-24",
+        "time": "19:07",
+        "category": "Traslados en bus",
+        "title": "Taxi a Ezeiza",
+        "currency": "ARS",
+        "amount": 60000,
+        "exchangeRate": 1665,
+        "amountUsd": 36.04,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
