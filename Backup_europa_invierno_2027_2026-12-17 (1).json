@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T12:30:53.367Z",
+  "exportedAt": "2026-12-24T12:31:03.803Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1349,7 +1349,7 @@
         "date": "2026-12-25",
         "time": "14:00",
         "category": "Traslados en tren",
-        "title": "Navego Paris",
+        "title": "Navigo Paris",
         "currency": "USD",
         "amount": 30.3,
         "exchangeRate": 1,
