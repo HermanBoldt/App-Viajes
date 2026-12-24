@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T17:18:50.617Z",
+  "exportedAt": "2026-12-24T17:19:09.614Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1367,7 +1367,7 @@
       {
         "id": "act-my1t3pgp-gdnq",
         "date": "2026-12-24",
-        "time": "13:58",
+        "time": "12:00",
         "category": "Comidas",
         "title": "Yogur Coto",
         "currency": "ARS",
