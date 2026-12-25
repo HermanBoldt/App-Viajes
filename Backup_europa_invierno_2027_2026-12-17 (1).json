@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-25T17:08:57.597Z",
+  "exportedAt": "2026-12-25T19:02:32.317Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1374,6 +1374,20 @@
         "amount": 60000,
         "exchangeRate": 1665,
         "amountUsd": 36.04,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my3cxzco-7ud2",
+        "date": "2026-12-25",
+        "time": "20:02",
+        "category": "Comidas",
+        "title": "Cena Paris día 1",
+        "currency": "USD",
+        "amount": 15.82,
+        "exchangeRate": 1,
+        "amountUsd": 15.82,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
