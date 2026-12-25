@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-24T22:08:13.390Z",
+  "exportedAt": "2026-12-25T17:07:59.691Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -475,9 +475,9 @@
         "category": "Hotel",
         "title": "Ibis Paris",
         "currency": "USD",
-        "amount": 276.65,
+        "amount": 260.78,
         "exchangeRate": 1,
-        "amountUsd": 276.65,
+        "amountUsd": 260.78,
         "status": "a_pagar",
         "notes": "QRHLGTXC",
         "isGlobal": false
