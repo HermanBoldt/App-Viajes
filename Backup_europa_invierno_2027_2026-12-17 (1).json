@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-25T17:07:59.691Z",
+  "exportedAt": "2026-12-25T17:08:11.077Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -478,7 +478,7 @@
         "amount": 260.78,
         "exchangeRate": 1,
         "amountUsd": 260.78,
-        "status": "a_pagar",
+        "status": "confirmado",
         "notes": "QRHLGTXC",
         "isGlobal": false
       },
