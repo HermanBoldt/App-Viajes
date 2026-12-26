@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-26T20:21:54.063Z",
+  "exportedAt": "2026-12-26T20:22:53.969Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -625,13 +625,13 @@
       {
         "id": "act-mxhgwc6e-1rt3",
         "date": "2026-12-26",
-        "time": "10:30",
+        "time": "12:24",
         "category": "Comidas",
-        "title": "Desayuno - Almuerzo",
+        "title": "Almuerzo",
         "currency": "USD",
-        "amount": 18.35,
+        "amount": 7.96,
         "exchangeRate": 1,
-        "amountUsd": 18.35,
+        "amountUsd": 7.96,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
