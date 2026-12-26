@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-25T19:02:59.577Z",
+  "exportedAt": "2026-12-26T11:41:01.414Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -627,12 +627,12 @@
         "date": "2026-12-26",
         "time": "20:00",
         "category": "Comidas",
-        "title": "Comidas",
+        "title": "Desayuno",
         "currency": "USD",
-        "amount": 30,
+        "amount": 18.35,
         "exchangeRate": 1,
-        "amountUsd": 30,
-        "status": "a_pagar",
+        "amountUsd": 18.35,
+        "status": "confirmado",
         "notes": "",
         "isGlobal": false
       },
