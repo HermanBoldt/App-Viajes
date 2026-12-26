@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-26T20:25:58.553Z",
+  "exportedAt": "2026-12-26T20:26:41.703Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1458,6 +1458,20 @@
         "amount": 2.16,
         "exchangeRate": 1,
         "amountUsd": 2.16,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my4ve3f4-0ivj",
+        "date": "2026-12-26",
+        "time": "19:30",
+        "category": "Actividades",
+        "title": "Carrefour",
+        "currency": "USD",
+        "amount": 36.6,
+        "exchangeRate": 1,
+        "amountUsd": 36.6,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
