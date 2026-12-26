@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-26T11:41:01.414Z",
+  "exportedAt": "2026-12-26T13:31:16.673Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1389,6 +1389,20 @@
         "exchangeRate": 1,
         "amountUsd": 15.82,
         "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my4gjus8-a7gy",
+        "date": "2026-12-26",
+        "time": "13:30",
+        "category": "Extras",
+        "title": "Cubiertos Decathlon",
+        "currency": "USD",
+        "amount": 4.31,
+        "exchangeRate": 1,
+        "amountUsd": 4.31,
+        "status": "a_pagar",
         "notes": "",
         "isGlobal": false
       }
