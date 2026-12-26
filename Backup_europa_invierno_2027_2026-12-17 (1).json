@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-26T20:28:08.449Z",
+  "exportedAt": "2026-12-26T20:28:33.481Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1466,7 +1466,7 @@
         "id": "act-my4vf88k-6vid",
         "date": "2026-12-26",
         "time": "19:47",
-        "category": "Extras",
+        "category": "Traslados en bus",
         "title": "Tarjeta Transporte",
         "currency": "USD",
         "amount": 2.16,
