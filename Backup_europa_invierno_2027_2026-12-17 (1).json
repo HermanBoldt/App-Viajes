@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-26T20:25:23.479Z",
+  "exportedAt": "2026-12-26T20:25:58.553Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1444,6 +1444,20 @@
         "amount": 4.31,
         "exchangeRate": 1,
         "amountUsd": 4.31,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my4vd640-luzc",
+        "date": "2026-12-26",
+        "time": "18:57",
+        "category": "Actividades",
+        "title": "Baño",
+        "currency": "USD",
+        "amount": 2.16,
+        "exchangeRate": 1,
+        "amountUsd": 2.16,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
