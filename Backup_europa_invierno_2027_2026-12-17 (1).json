@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-27T18:50:32.435Z",
+  "exportedAt": "2026-12-27T18:51:22.377Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1472,6 +1472,20 @@
         "amount": 2.16,
         "exchangeRate": 1,
         "amountUsd": 2.16,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my67fd0h-q7y9",
+        "date": "2026-12-27",
+        "time": "14:20",
+        "category": "Traslados en tren",
+        "title": "Versalles - Paris",
+        "currency": "USD",
+        "amount": 2.76,
+        "exchangeRate": 1,
+        "amountUsd": 2.76,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
