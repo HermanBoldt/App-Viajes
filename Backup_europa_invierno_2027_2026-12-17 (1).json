@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-27T18:53:44.374Z",
+  "exportedAt": "2026-12-27T18:54:34.245Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1514,6 +1514,20 @@
         "amount": 7.04,
         "exchangeRate": 1,
         "amountUsd": 7.04,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my67jgxg-nr9e",
+        "date": "2026-12-27",
+        "time": "17:38",
+        "category": "Traslados en tren",
+        "title": "Subte al Hotel",
+        "currency": "USD",
+        "amount": 2.76,
+        "exchangeRate": 1,
+        "amountUsd": 2.76,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
