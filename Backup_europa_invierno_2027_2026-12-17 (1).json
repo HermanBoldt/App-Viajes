@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-27T18:52:42.201Z",
+  "exportedAt": "2026-12-27T18:53:44.374Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1500,6 +1500,20 @@
         "amount": 4.32,
         "exchangeRate": 1,
         "amountUsd": 4.32,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my67ielk-9f1o",
+        "date": "2026-12-27",
+        "time": "16:55",
+        "category": "Comidas",
+        "title": "Sandwich",
+        "currency": "USD",
+        "amount": 7.04,
+        "exchangeRate": 1,
+        "amountUsd": 7.04,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
