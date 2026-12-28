@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-27T18:56:57.386Z",
+  "exportedAt": "2026-12-28T10:13:06.823Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -653,14 +653,14 @@
       {
         "id": "act-mxhgwp1q-r2kt",
         "date": "2026-12-28",
-        "time": "20:00",
-        "category": "Comidas",
-        "title": "Comidas",
+        "time": "10:30",
+        "category": "Extras",
+        "title": "Dentífrico",
         "currency": "USD",
-        "amount": 30,
+        "amount": 3.96,
         "exchangeRate": 1,
-        "amountUsd": 30,
-        "status": "a_pagar",
+        "amountUsd": 3.96,
+        "status": "confirmado",
         "notes": "",
         "isGlobal": false
       },
