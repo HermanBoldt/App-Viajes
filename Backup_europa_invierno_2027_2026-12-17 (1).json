@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-28T23:11:39.465Z",
+  "exportedAt": "2026-12-28T23:12:21.932Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1612,6 +1612,20 @@
         "amount": 14.72,
         "exchangeRate": 1,
         "amountUsd": 14.72,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my7w6uh9-voxv",
+        "date": "2026-12-28",
+        "time": "16:03",
+        "category": "Comidas",
+        "title": "Postre",
+        "currency": "USD",
+        "amount": 3.23,
+        "exchangeRate": 1,
+        "amountUsd": 3.23,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
