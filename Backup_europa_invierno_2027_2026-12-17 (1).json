@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-28T23:18:11.552Z",
+  "exportedAt": "2026-12-28T23:19:40.927Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1643,6 +1643,20 @@
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
+      },
+      {
+        "id": "act-my7wg805-8403",
+        "date": "2026-12-29",
+        "time": "07:00",
+        "category": "Traslados en tren",
+        "title": "Subte",
+        "currency": "USD",
+        "amount": 2.76,
+        "exchangeRate": 1,
+        "amountUsd": 2.76,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": true
       }
     ]
   }
