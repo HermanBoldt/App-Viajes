@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-28T10:19:16.243Z",
+  "exportedAt": "2026-12-28T10:19:35.552Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -51,7 +51,7 @@
         "city": "Paris",
         "dailyBudgetUsd": 210.53,
         "notes": "",
-        "isClosed": false
+        "isClosed": true
       },
       {
         "date": "2026-12-28",
