@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-29T19:25:34.417Z",
+  "exportedAt": "2026-12-29T19:27:39.044Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1716,6 +1716,20 @@
         "amount": 1.4,
         "exchangeRate": 1,
         "amountUsd": 1.4,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my93lpm5-0u2i",
+        "date": "2026-12-29",
+        "time": "18:50",
+        "category": "Extras",
+        "title": "Fotos",
+        "currency": "USD",
+        "amount": 4.59,
+        "exchangeRate": 1,
+        "amountUsd": 4.59,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
