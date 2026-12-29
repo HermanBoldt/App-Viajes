@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-29T07:36:28.081Z",
+  "exportedAt": "2026-12-29T19:24:17.797Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -414,6 +414,12 @@
         "date": "2026-12-24",
         "currency": "ARS",
         "ratePerUsd": 1665
+      },
+      {
+        "id": "rate-my8w0kwh-jwc5",
+        "date": "2026-12-29",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
       }
     ],
     "categoryBudgets": {
@@ -671,9 +677,9 @@
         "category": "Comidas",
         "title": "Desayuno Gare d’ Est",
         "currency": "USD",
-        "amount": 30,
+        "amount": 13.41,
         "exchangeRate": 1,
-        "amountUsd": 30,
+        "amountUsd": 13.41,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
@@ -1654,6 +1660,48 @@
         "amount": 2.76,
         "exchangeRate": 1,
         "amountUsd": 2.76,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my8w0kwi-akli",
+        "date": "2026-12-29",
+        "time": "14:00",
+        "category": "Extras",
+        "title": "Free Tour",
+        "currency": "EUR",
+        "amount": 20,
+        "exchangeRate": 0.92,
+        "amountUsd": 21.74,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my8w1o0e-vy36",
+        "date": "2026-12-29",
+        "time": "16:30",
+        "category": "Comidas",
+        "title": "Café Mc Donalds",
+        "currency": "USD",
+        "amount": 11.44,
+        "exchangeRate": 1,
+        "amountUsd": 11.44,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my8w7on6-2m4v",
+        "date": "2026-12-29",
+        "time": "17:00",
+        "category": "Actividades",
+        "title": "Mc Donalds Papas",
+        "currency": "USD",
+        "amount": 4.53,
+        "exchangeRate": 1,
+        "amountUsd": 4.53,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
