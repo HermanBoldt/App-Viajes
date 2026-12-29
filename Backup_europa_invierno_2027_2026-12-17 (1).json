@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-29T07:35:45.316Z",
+  "exportedAt": "2026-12-29T07:36:28.081Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -667,14 +667,14 @@
       {
         "id": "act-mxhgwvaf-aso0",
         "date": "2026-12-29",
-        "time": "20:00",
+        "time": "08:30",
         "category": "Comidas",
-        "title": "Comidas",
+        "title": "Desayuno Gare d’ Est",
         "currency": "USD",
         "amount": 30,
         "exchangeRate": 1,
         "amountUsd": 30,
-        "status": "a_pagar",
+        "status": "confirmado",
         "notes": "",
         "isGlobal": false
       },
