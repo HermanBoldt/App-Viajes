@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-30T09:30:40.951Z",
+  "exportedAt": "2026-12-30T15:30:01.794Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1764,6 +1764,20 @@
         "amount": 0.5,
         "exchangeRate": 0.92,
         "amountUsd": 0.54,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-myaajz9n-33of",
+        "date": "2026-12-30",
+        "time": "12:15",
+        "category": "Comidas",
+        "title": "Almuerzo Mercado",
+        "currency": "USD",
+        "amount": 54.98,
+        "exchangeRate": 1,
+        "amountUsd": 54.98,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
