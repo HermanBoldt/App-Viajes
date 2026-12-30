@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-29T19:41:24.439Z",
+  "exportedAt": "2026-12-30T09:30:12.441Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -687,14 +687,14 @@
       {
         "id": "act-mxhgx206-nbbn",
         "date": "2026-12-30",
-        "time": "",
+        "time": "10:15",
         "category": "Comidas",
-        "title": "Comidas",
+        "title": "Desayuno",
         "currency": "USD",
-        "amount": 30,
+        "amount": 12.39,
         "exchangeRate": 1,
-        "amountUsd": 30,
-        "status": "a_pagar",
+        "amountUsd": 12.39,
+        "status": "confirmado",
         "notes": "",
         "isGlobal": false
       },
