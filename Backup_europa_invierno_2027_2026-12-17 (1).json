@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-30T09:30:12.441Z",
+  "exportedAt": "2026-12-30T09:30:40.951Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -418,6 +418,12 @@
       {
         "id": "rate-my8w0kwh-jwc5",
         "date": "2026-12-29",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-my9xpuwg-dwbh",
+        "date": "2026-12-30",
         "currency": "EUR",
         "ratePerUsd": 0.92
       }
@@ -1744,6 +1750,20 @@
         "amount": 26.89,
         "exchangeRate": 1,
         "amountUsd": 26.89,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-my9xpuwi-yzry",
+        "date": "2026-12-30",
+        "time": "10:30",
+        "category": "Extras",
+        "title": "Baño",
+        "currency": "EUR",
+        "amount": 0.5,
+        "exchangeRate": 0.92,
+        "amountUsd": 0.54,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
