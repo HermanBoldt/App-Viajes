@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-30T20:10:31.919Z",
+  "exportedAt": "2026-12-31T10:37:17.414Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -424,6 +424,12 @@
       {
         "id": "rate-my9xpuwg-dwbh",
         "date": "2026-12-30",
+        "currency": "EUR",
+        "ratePerUsd": 0.92
+      },
+      {
+        "id": "rate-mybfjd0i-3val",
+        "date": "2026-12-31",
         "currency": "EUR",
         "ratePerUsd": 0.92
       }
@@ -1820,6 +1826,20 @@
         "amount": 39.88,
         "exchangeRate": 1,
         "amountUsd": 39.88,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mybfjd0i-z33w",
+        "date": "2026-12-31",
+        "time": "10:36",
+        "category": "Extras",
+        "title": "Guarda Valijas",
+        "currency": "EUR",
+        "amount": 6,
+        "exchangeRate": 0.92,
+        "amountUsd": 6.52,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
