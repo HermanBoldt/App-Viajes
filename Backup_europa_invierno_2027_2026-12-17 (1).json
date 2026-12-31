@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-31T14:12:54.835Z",
+  "exportedAt": "2026-12-31T14:14:06.944Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -507,9 +507,9 @@
         "category": "Hotel",
         "title": "Ibis Munich",
         "currency": "USD",
-        "amount": 171.69,
+        "amount": 164.35,
         "exchangeRate": 1,
-        "amountUsd": 171.69,
+        "amountUsd": 164.35,
         "status": "confirmado",
         "notes": "QTBDJFBN",
         "isGlobal": false
