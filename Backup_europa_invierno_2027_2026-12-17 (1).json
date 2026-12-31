@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2026-12-31T10:37:36.923Z",
+  "exportedAt": "2026-12-31T12:34:53.446Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1840,6 +1840,20 @@
         "amount": 6,
         "exchangeRate": 0.92,
         "amountUsd": 6.52,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mybjqlkb-nxsd",
+        "date": "2026-12-31",
+        "time": "13:34",
+        "category": "Comidas",
+        "title": "Café",
+        "currency": "EUR",
+        "amount": 3.2,
+        "exchangeRate": 0.92,
+        "amountUsd": 3.48,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
