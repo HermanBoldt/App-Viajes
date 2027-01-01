@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-01T12:14:29.433Z",
+  "exportedAt": "2027-01-01T13:10:04.846Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1902,6 +1902,20 @@
         "amount": 9,
         "exchangeRate": 1,
         "amountUsd": 9,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-myd0fpco-bqty",
+        "date": "2027-01-01",
+        "time": "14:09",
+        "category": "Extras",
+        "title": "Baño",
+        "currency": "EUR",
+        "amount": 0.5,
+        "exchangeRate": 0.92,
+        "amountUsd": 0.54,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
