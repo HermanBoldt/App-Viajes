@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-01T18:17:33.515Z",
+  "exportedAt": "2027-01-01T18:18:09.501Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1944,6 +1944,20 @@
         "amount": 9,
         "exchangeRate": 1,
         "amountUsd": 9,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-mydbfw5l-lug9",
+        "date": "2027-01-01",
+        "time": "18:05",
+        "category": "Comidas",
+        "title": "Chocolates",
+        "currency": "USD",
+        "amount": 1.61,
+        "exchangeRate": 1,
+        "amountUsd": 1.61,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
