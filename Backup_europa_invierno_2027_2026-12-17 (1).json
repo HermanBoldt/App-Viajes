@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-01T10:31:41.057Z",
+  "exportedAt": "2027-01-01T10:32:07.301Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1876,7 +1876,7 @@
         "amountUsd": 21.74,
         "status": "a_pagar",
         "notes": "",
-        "isGlobal": false
+        "isGlobal": true
       },
       {
         "id": "act-mycurzex-t721",
