@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-02T12:49:27.032Z",
+  "exportedAt": "2027-01-02T15:02:53.129Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1958,6 +1958,20 @@
         "amount": 9,
         "exchangeRate": 1,
         "amountUsd": 9,
+        "status": "confirmado",
+        "notes": "",
+        "isGlobal": false
+      },
+      {
+        "id": "act-myejwmkf-ce29",
+        "date": "2027-01-02",
+        "time": "16:02",
+        "category": "Comidas",
+        "title": "Café y Postre",
+        "currency": "USD",
+        "amount": 25.09,
+        "exchangeRate": 1,
+        "amountUsd": 25.09,
         "status": "confirmado",
         "notes": "",
         "isGlobal": false
