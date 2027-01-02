@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-02T15:03:08.123Z",
+  "exportedAt": "2027-01-02T15:03:44.316Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -1967,7 +1967,7 @@
         "date": "2027-01-02",
         "time": "16:02",
         "category": "Comidas",
-        "title": "Café y Postre",
+        "title": "Merienda Postre Kaiser",
         "currency": "USD",
         "amount": 25.09,
         "exchangeRate": 1,
