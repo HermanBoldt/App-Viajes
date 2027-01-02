@@ -1,7 +1,7 @@
 {
   "app": "ViajeControl",
   "version": 2,
-  "exportedAt": "2027-01-02T15:02:53.129Z",
+  "exportedAt": "2027-01-02T15:03:08.123Z",
   "data": {
     "version": 2,
     "globalBudgetUsd": 8000,
@@ -735,7 +735,7 @@
         "date": "2027-01-02",
         "time": "12:09",
         "category": "Comidas",
-        "title": "Comidas",
+        "title": "Almuerzo",
         "currency": "USD",
         "amount": 35.43,
         "exchangeRate": 1,
